@@ -28,6 +28,7 @@ import { pinoReintentoHandler } from "@/lib/channels/zernio/pino-reintento.handl
 import { reenvioDesaceleradoHandler } from "@/lib/messaging/reenvio-desacelerado.handler";
 import { automationRulesHandler } from "@/lib/automation/engine.handler";
 import { agenteDaEtapaHandler } from "@/lib/leads/agente-da-etapa.handler";
+import { clienteQueVoltaHandler } from "@/lib/leads/cliente-que-volta.handler";
 import { campanhaRespostaHandler } from "@/lib/campanhas/resposta.handler";
 import { cobrancaSinalHandler } from "@/lib/cobranca/sinal.handler";
 import { conversaoDeVendaHandler } from "@/lib/conversoes/envio.handler";
@@ -60,7 +61,9 @@ import { lgpdRedactHandler } from "@/workers/lgpd-redact-worker.handler";
 import { mediaDeriveHandler } from "@/workers/media-derive-worker.handler";
 import { mediaPersistHandler } from "@/workers/media-persist-worker.handler";
 import { ragIndexerHandler } from "@/workers/rag-indexer.handler";
+import { lojaIntegradaOrderHandler } from "@/workers/loja-integrada-order.handler";
 import { nuvemshopOrderHandler } from "@/workers/nuvemshop-order.handler";
+import { yampiOrderHandler } from "@/workers/yampi-order.handler";
 
 const RODA: EventHandler[] = [
   followupReactivityHandler,
@@ -79,6 +82,10 @@ const RODA: EventHandler[] = [
   // e o lado SEGURO de uma organização parada (toque armado voltaria em rajada
   // na reativação, fora de contexto).
   followupSaidaDaEtapaHandler,
+  // #5315 — pedido da Loja Integrada: escrita interna de uma linha em
+  // `orders`, sem rede. Organização parada continua recebendo pedido, e a
+  // linha precisa existir quando ela voltar.
+  lojaIntegradaOrderHandler,
   // #5435 — pedido da loja: ENTRADA do webhook sendo materializada no banco,
   // como o `mediaPersistHandler`. Revisado quando o handler passou a buscar o
   // pedido na API da loja: a rede aqui é LEITURA do estado do pedido na loja da
@@ -87,6 +94,9 @@ const RODA: EventHandler[] = [
   // nunca voltaria — a Nuvemshop não reenvia o webhook e a reativação não
   // reprocessa (spec §1.3).
   nuvemshopOrderHandler,
+  // Conector nativo da Yampi: entrada do webhook materializada em `orders`,
+  // mesma regra da Nuvemshop (sem saída para o cliente).
+  yampiOrderHandler,
 ];
 
 const PULA: EventHandler[] = [
@@ -118,6 +128,8 @@ const PULA: EventHandler[] = [
   retomadaAoDevolverHandler,
   // Passar a conversa para o agente da etapa muda quem fala com o cliente.
   agenteDaEtapaHandler,
+  // Devolver a conversa à IA na retomada põe a IA para falar com o cliente.
+  clienteQueVoltaHandler,
 ];
 
 const PREFIXO_DE_TESTE = "teste-org-parada";

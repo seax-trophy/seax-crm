@@ -50,6 +50,7 @@ import { canalDesativado } from "@/lib/channels/desativado";
 import { botoesDaDefinicao } from "@/lib/channels/botoes-da-definicao";
 import { conferirDefinicao } from "@/lib/channels/conferir-definicao";
 import { publicarSaida } from "@/lib/channels/webchat/saidas-ao-vivo";
+import { conversaSemMensagemAnterior } from "@/lib/messaging/abre-conversa";
 import { CHAVE_DOS_BOTOES_DO_MODELO } from "@/lib/messaging/botoes-do-modelo";
 import { CHAVE_DO_NOME_DA_INTEGRACAO } from "@/lib/messaging/nome-da-integracao";
 import {
@@ -101,7 +102,8 @@ import {
 import { emitirFalhaDeEntrega } from "@/lib/messaging/falha-de-entrega";
 import { previaDaMensagem } from "@/lib/messaging/previa-da-mensagem";
 import { recebidasQueARespostaLe } from "@/lib/messaging/recebidas-a-ler";
-import { canalMarcaLidasPorMensagem, notaDeVozDoCanal } from "@/lib/channels/capabilities";
+import { canalMarcaLidasPorMensagem, capacidadesDeMidiaDoCanal, notaDeVozDoCanal } from "@/lib/channels/capabilities";
+import { CHAVE_DA_NOTA_DE_VIDEO, tipoDoEnvioNoCanal } from "@/lib/messaging/media/enviar-como";
 import { mascararTextoRetido, perfisDoTextoRetido } from "@/lib/messaging/texto-retido";
 import { pedirReenvioDoDesacelerado, reenvioDesaceleradoAtende } from "@/lib/messaging/reenvio-desacelerado";
 import { esperaPedidaPeloCanal } from "@/lib/channels/erro-da-plataforma";
@@ -110,12 +112,17 @@ import {
   registroDaFalhaDeEnvio,
   codigoDaFalhaDeEnvio,
 } from "@/lib/channels/falha-de-envio";
-import { aplicarAssinatura, configAssinatura, linhaDeAssinatura } from "@/lib/messaging/assinatura";
+import {
+  CHAVE_SEM_ASSINATURA,
+  aplicarAssinatura,
+  configAssinatura,
+  linhaDeAssinatura,
+} from "@/lib/messaging/assinatura";
 import { nomeDoAgenteDeIA } from "@/lib/messaging/nome-do-agente-de-ia";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { nomesDosAtendentes } from "@/lib/users/nome-do-atendente";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { enderecoDaUltimaRecebida } from "@/lib/channels/endereco-da-ultima-recebida";
+import { enderecoDaUltimaRecebida, telefoneDoDestino } from "@/lib/channels/endereco-da-ultima-recebida";
 import { anotarDefeitoDoEnvio, defeitoDoNumero } from "@/lib/channels/health";
 import type { Message } from "@/lib/types/messaging";
 import { jidsDeMencao, participanteDoJid } from "@/lib/grupos/mencao-no-envio";
@@ -662,6 +669,71 @@ function extendBotSilence(current: string | null, now: string): string | undefin
   return candidate.toISOString();
 }
 
+/**
+ * A marca de quem ADIOU um envio antes do provedor (corte da agenda). Ao
+ * contrário de `queued_reason`, o vigia (`redriveQueued`) não a lê: só o replay
+ * do mesmo envio a leva (#6722).
+ */
+const CHAVE_DO_ADIAMENTO = "adiado_sem_envio";
+
+/**
+ * A TRAVA do replay (#6722), o mesmo protocolo do vigia (`redriveQueued`,
+ * `lib/agent-engine/edge/crm/session-reconciler.ts`): tirar a marca de espera
+ * num UPDATE condicionado a ela É o claim. Só leva quem tira; o outro lê zero
+ * linhas e não manda. Sem marca, a linha é um envio em voo, um que saiu e não
+ * foi marcado, ou uma que o vigia já levou — e mandá-la é mandar duas vezes.
+ * Envio em dobro é pior que não-envio.
+ */
+async function travarLinhaQueEspera(
+  supabase: SB,
+  m: Message,
+  requestId: string,
+): Promise<Message | null> {
+  const metadata = (m.metadata ?? {}) as Record<string, unknown>;
+  const marca =
+    metadata.queued_reason != null ? "queued_reason" : metadata[CHAVE_DO_ADIAMENTO] != null ? CHAVE_DO_ADIAMENTO : null;
+  if (marca === null) return null;
+  const { data, error } = await supabase
+    .from("messages")
+    .update({
+      metadata: Object.fromEntries(
+        Object.entries(metadata).filter(([k]) => k !== "queued_reason" && k !== CHAVE_DO_ADIAMENTO),
+      ),
+    })
+    .eq("organization_id", m.organization_id)
+    .eq("id", m.id)
+    .eq("status", "queued")
+    .is("external_id", null)
+    .not(`metadata->>${marca}`, "is", null)
+    .select(MSG_COLS)
+    .maybeSingle();
+  // Erro: a marca fica, e a linha segue de quem a levar depois — o vigia ou o
+  // próximo replay. Lançar é o que o agente lê como transiente.
+  if (error) throw new ApiError(500, "internal_error", undefined, requestId, "Não foi possível travar a mensagem para o reenvio.");
+  return (data as unknown as Message | null) ?? null;
+}
+
+/**
+ * O envio adiado pela agenda não saiu: marca a linha para o replay do mesmo
+ * envio levá-la (`travarLinhaQueEspera`). Sem a marca, ela fica `queued` para a
+ * Central (`recover-stuck-messages`) — não sair é o desfecho que a doutrina
+ * aceita; sair duas vezes, não.
+ */
+async function reservarAoReplay(supabase: SB, m: Message, requestId: string): Promise<void> {
+  const { error } = await supabase
+    .from("messages")
+    .update({ metadata: { ...((m.metadata ?? {}) as Record<string, unknown>), [CHAVE_DO_ADIAMENTO]: true } })
+    .eq("organization_id", m.organization_id)
+    .eq("id", m.id)
+    .eq("status", "queued")
+    .is("external_id", null)
+    .select("id")
+    .maybeSingle();
+  if (error) {
+    logger.warn("messages.send.adiamento_nao_reservado", { message_id: m.id, request_id: requestId, motivo: error.message });
+  }
+}
+
 export async function sendMessageHandler(
   supabase: SB,
   ctx: HandlerCtx,
@@ -772,6 +844,26 @@ export async function sendMessageHandler(
     channel_sessions: (ChannelSessionRef & { status: string; metadata?: Record<string, unknown> | null; archived_at?: string | null }) | null;
   };
   const c = conv as unknown as Joined;
+
+  // FIGURINHA E NOTA DE VÍDEO: quem decide é o CANAL desta conversa, antes de a
+  // linha existir — a linha grava o que de fato sai. Sem a capacidade, a
+  // figurinha vira imagem e a bolinha vira vídeo comum; figurinha que não é
+  // WEBP também vira imagem; nunca recusa
+  // (`lib/messaging/media/enviar-como.ts`). Os outros tipos passam intactos.
+  {
+    const efetivo = tipoDoEnvioNoCanal(
+      input.type,
+      input.como_nota_de_video,
+      capacidadesDeMidiaDoCanal(c.channel_sessions?.provider ?? DEFAULT_CHANNEL_PROVIDER),
+      input.media_mime,
+    );
+    const { como_nota_de_video: _pedido, ...semNota } = input;
+    input = {
+      ...semNota,
+      type: efetivo.type,
+      ...(efetivo.comoNotaDeVideo ? { como_nota_de_video: true } : {}),
+    };
+  }
 
   if (c.contacts?.is_blocked) {
     throw new ApiError(
@@ -1082,8 +1174,22 @@ export async function sendMessageHandler(
     origemDoEmissor === "ai" && idDoAgente !== null
       ? await nomeDoAgenteDeIA(supabase, ctx.organization_id, idDoAgente)
       : null;
+  // #6541: o atendente pode pedir, por mensagem, para sair SEM assinatura
+  // (chave Pix, cupom, código de rastreio que o cliente precisa copiar
+  // inteiro). O campo só vale para origem humana: mensagem da IA é assinada
+  // pela regra da organização e ignora `sem_assinatura` de propósito.
+  // A escolha também fica GRAVADA na linha (`CHAVE_SEM_ASSINATURA`, no
+  // `metadata`, mais abaixo), porque a edição e os dois reenvios remontam o
+  // texto da linha e voltariam a assinar — o porquê está em
+  // `lib/messaging/assinatura.ts`.
+  const semAssinaturaDoAtendente =
+    input.sem_assinatura === true && origemDoEmissor === "user";
   let assinatura: string | null = null;
-  if (!ehInstitucional && (origemDoEmissor === "user" || origemDoEmissor === "ai")) {
+  if (
+    !ehInstitucional &&
+    !semAssinaturaDoAtendente &&
+    (origemDoEmissor === "user" || origemDoEmissor === "ai")
+  ) {
     const { data: orgAssinatura } = await supabase
       .from("organizations")
       .select("settings")
@@ -1381,6 +1487,10 @@ export async function sendMessageHandler(
     // já validado. Uma lista forjada no `metadata` desenharia na bolha um nome
     // que o WhatsApp nunca notificou.
     [CHAVE_DAS_MENCOES]: _mencoesDoCliente,
+    // A marca de "enviada sem assinatura" (#6541) é do SERVIDOR: nasce de
+    // `input.sem_assinatura` com ator humano. Forjada no `metadata`, faria a
+    // edição e os reenvios pularem a assinatura de uma mensagem que saiu assinada.
+    [CHAVE_SEM_ASSINATURA]: _semAssinaturaDoCliente,
     ...metadataDeEntrada
   } = input.metadata ?? {};
   // O nome que a PESSOA deu ao arquivo (#4457). O caminho no bucket nasce
@@ -1407,6 +1517,19 @@ export async function sendMessageHandler(
         })
       : [];
 
+  // ─── #5893: a conversa nasce AQUI? ────────────────────────────────────────
+  //
+  // A marca vai na GRAVAÇÃO porque este é o único ponto por onde passam tela,
+  // token, MCP e IA — e a régua do aviso de ritmo precisa do total inteiro, não
+  // só do que saiu da tela. A conta é uma leitura indexada por conversa e
+  // acontece ANTES do insert (é a própria definição: "sem mensagem anterior").
+  // Falha de leitura grava `false`: nunca marca por omissão. O porquê inteiro
+  // está em `lib/messaging/abre-conversa.ts`.
+  const abreConversa = await conversaSemMensagemAnterior(supabase, {
+    organizationId: c.organization_id,
+    conversationId: c.id,
+  });
+
   const insertRow = {
     ...(ctx.internalMessageId ? { id: ctx.internalMessageId } : {}),
     organization_id: c.organization_id,
@@ -1419,6 +1542,11 @@ export async function sendMessageHandler(
     type: input.type,
     direction: "outbound" as const,
     status: "queued",
+    // #5893 — a primeira mensagem desta conversa. É a régua do aviso de ritmo
+    // por conexão (`ritmo-de-conversas-novas`); nada no envio lê esta coluna
+    // para decidir, e é de propósito: o aviso alerta. Resposta nunca marca
+    // (a mensagem recebida já estava aqui antes).
+    abre_conversa: abreConversa,
     body: input.body ?? null,
     media_url: input.media_url ?? null,
     media_mime: input.media_mime ?? null,
@@ -1458,6 +1586,11 @@ export async function sendMessageHandler(
       // não escolhe como a própria chamada aparece na conversa.
       ...(nomeDaIntegracao ? { [CHAVE_DO_NOME_DA_INTEGRACAO]: nomeDaIntegracao } : {}),
       ...(ehInstitucional ? { [CHAVE_DO_MODO_DE_ENVIO]: MODO_DE_ENVIO_INSTITUCIONAL } : {}),
+      // A nota de vídeo que o canal honrou (`tipoDoEnvioNoCanal`, acima): é o
+      // registro de COMO o vídeo saiu — o `type` continua `video`.
+      ...(input.como_nota_de_video ? { [CHAVE_DA_NOTA_DE_VIDEO]: true } : {}),
+      // #6541: a escolha do atendente, lida pela edição e pelos reenvios.
+      ...(semAssinaturaDoAtendente ? { [CHAVE_SEM_ASSINATURA]: true } : {}),
       // O MESMO formato da menção recebida (`lib/messaging/mencoes-de-grupo.ts`):
       // a bolha resolve as duas pela mesma função, sem caminho novo (#5879).
       ...(mencoesDoEnvio.length > 0 ? { [CHAVE_DAS_MENCOES]: mencoesDoEnvio } : {}),
@@ -1500,12 +1633,27 @@ export async function sendMessageHandler(
     if (existing.error) throw new Error("inline_message_identity_mismatch");
     created = existing.data;
     insErr = null;
+    // Status terminal já devolve sem mandar. O envio de mensagem agendada
+    // (#6450) fecha antes: a linha existente É a ocorrência, e `queued` pode
+    // ser o primeiro envio ainda no provedor — chamá-lo de novo duplicaria a
+    // mensagem no cliente. Quem não liga o flag (reenvio manual, agente)
+    // continua reaproveitando a linha `queued` para mandar, depois da trava.
     if (
+      ctx.envioAgendadoIdempotente ||
       ["sent", "delivered", "read", "failed"].includes(
         String((created as unknown as Message).status),
       )
     )
       return created as unknown as Message;
+    // A linha ainda não saiu: o replay a TRAVA antes de mandar, como o vigia
+    // (#6722). Sem a trava, outro dono (vigia ou o próprio primeiro envio)
+    // pode estar no provedor com ela — devolver sem mandar; o `queued` faz o
+    // agente reagendar por `SEND_QUEUED_RETRY_MS`.
+    if (!ctx.linhaJaTravada) {
+      const travada = await travarLinhaQueEspera(supabase, created as unknown as Message, ctx.requestId);
+      if (!travada) return created as unknown as Message;
+      created = travada as unknown as typeof created;
+    }
   }
   // O trigger `trg_limite_da_rede_na_insercao` (9639) é a rede de proteção do teto: duas
   // mensagens no mesmo segundo leem a mesma contagem, e quem perde a corrida volta aqui
@@ -1595,8 +1743,16 @@ export async function sendMessageHandler(
   const acessoAtual = ctx.actor.type === "user" ? null : await decidirPreGoLiveDoCanalViaSupabase(supabase, {
     organizationId: ctx.organization_id,
     channelSessionId: c.channel_session_id,
-    contactPhoneNumber: c.contacts?.phone_number ?? "",
-    contactSocialIdentity: c.contacts?.social_identity ?? null,
+    // A lista vale para o DESTINO do envio. Com telefone extra, o destino é o chat
+    // da última recebida, que pode não ser o principal; sem telefone comprovável,
+    // a lista nega, e a identidade social não cobre um destino de WhatsApp.
+    contactPhoneNumber: ultimoRecebidoChatId
+      ? (telefoneDoDestino(ultimoRecebidoChatId, {
+          phoneNumber: c.contacts?.phone_number,
+          waLid: c.contacts?.wa_lid,
+        }) ?? "")
+      : (c.contacts?.phone_number ?? ""),
+    contactSocialIdentity: ultimoRecebidoChatId ? null : (c.contacts?.social_identity ?? null),
   }).catch(() => ({ permite: false, motivo: "pre_go_live_indisponivel" }));
   if (acessoAtual && !acessoAtual.permite) {
     const { data: updated, error } = await supabase.from("messages").update({
@@ -1820,6 +1976,7 @@ export async function sendMessageHandler(
             mime: input.media_mime ?? "application/octet-stream",
             filename,
             caption: corpoDoCanal(input.body ?? null),
+            ...(input.como_nota_de_video ? { comoNotaDeVideo: true } : {}),
           },
           // O id que a PLATAFORMA conhece, lido da linha citada agora — não uma
           // cópia guardada no envio, que poderia divergir da linha.
@@ -1893,6 +2050,7 @@ export async function sendMessageHandler(
             mime: mimeDoEnvio,
             filename: nomeDoDocumento,
             caption: corpoDoCanal(input.body ?? null),
+            ...(input.como_nota_de_video ? { comoNotaDeVideo: true } : {}),
           },
           replyToExternalId: citada?.external_id ?? null,
           ...lidas,
@@ -2102,7 +2260,13 @@ export async function sendMessageHandler(
           ),
         );
       }
-      if (err instanceof StaleServiceBoundaryError || err instanceof AgendaDeferredError || err instanceof ApprovedReplyReceiptPersistenceError) throw err;
+      if (err instanceof AgendaDeferredError) {
+        // A agenda cortou ANTES do provedor: não saiu. Reservada ao replay deste
+        // mesmo envio, e fora do alcance do vigia, que não confere a agenda.
+        await reservarAoReplay(supabase, message, ctx.requestId);
+        throw err;
+      }
+      if (err instanceof StaleServiceBoundaryError || err instanceof ApprovedReplyReceiptPersistenceError) throw err;
       const msg = err instanceof Error ? err.message : adapter.codes.unknownError;
       // `storage_sign_failed` fica literal: é falha do NOSSO Storage, não do
       // canal — a URL assinada é montada antes de qualquer coisa tocar o adapter.
@@ -2396,6 +2560,9 @@ export async function sendMessageHandler(
   const modoInstitucionalAudit = ehInstitucional
     ? { [CHAVE_DO_MODO_DE_ENVIO]: MODO_DE_ENVIO_INSTITUCIONAL }
     : {};
+  // #6541: quem pulou a assinatura aparece no registro do envio, como o modo
+  // institucional acima — o gestor vê a escolha sem abrir a mensagem.
+  const semAssinaturaAudit = semAssinaturaDoAtendente ? { [CHAVE_SEM_ASSINATURA]: true } : {};
   // Fire-and-forget pela doutrina de audit: `audit()` nunca lança e reporta a
   // própria falha ao Sentry.
   void audit({
@@ -2410,6 +2577,7 @@ export async function sendMessageHandler(
       ...a.metadataActor,
       ...emNomeDe,
       ...modoInstitucionalAudit,
+      ...semAssinaturaAudit,
       status: message.status,
       type: message.type,
     },
@@ -2423,7 +2591,13 @@ export async function sendMessageHandler(
       p_entity_kind: "message",
       p_entity_id: message.id,
       p_payload: { status: message.status, conversation_id: c.id, ...modoInstitucionalAudit },
-      p_metadata: { request_id: ctx.requestId, ...a.metadataActor, ...emNomeDe, ...modoInstitucionalAudit },
+      p_metadata: {
+        request_id: ctx.requestId,
+        ...a.metadataActor,
+        ...emNomeDe,
+        ...modoInstitucionalAudit,
+        ...semAssinaturaAudit,
+      },
       p_organization_id: c.organization_id,
     })
     .then(({ error }) => {

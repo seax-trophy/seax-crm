@@ -144,10 +144,15 @@ const TEXTO_DO_MODULO: Record<ModuloOpcional, { nome: string; oQueFaz: string }>
     nome: "Lista de espera da agenda",
     oQueFaz: "Quando um horário abre, a vaga é oferecida a uma pessoa por vez, entre quem aceitou ser avisado.",
   },
+  feegow: {
+    nome: "Feegow",
+    oQueFaz: "Consulta horários e marca consultas particulares na agenda Feegow.",
+  },
   amigo: {
     nome: "Amigo (sistema de clínicas)",
     oQueFaz: "A agenda passa a usar o sistema de clínicas Amigo: pacientes, vagas e consultas vêm de lá, e a IA marca pelo Amigo.",
   },
+  studio: { nome: "Assistente do CRM", oQueFaz: "Oferece a conversa flutuante e a IA nos editores de follow-up e automação." },
   hotelaria: {
     nome: "Hotelaria (hotéis, resorts e pousadas)",
     oQueFaz: "Reservas de qualquer sistema de hotel chegam por webhook ou API: o hóspede vira contato, a reserva entra no funil e a jornada anda pelas automações.",
@@ -227,9 +232,22 @@ const TEXTO_DO_MODULO: Record<ModuloOpcional, { nome: string; oQueFaz: string }>
     oQueFaz:
       "O catálogo acompanha sozinho o feed que o sistema de estoque da revenda publica: a cada 2 horas cria, atualiza e desativa produtos, sem apagar nenhum.",
   },
+  canal_sms: {
+    nome: "Canal de SMS",
+    oQueFaz: "Cada empresa conecta em Conexões um número de SMS, e as mensagens dele chegam ao Inbox e são respondidas pelo mesmo número.",
+  },
   menu_de_atendimento: {
     nome: "Menu de atendimento sem IA",
     oQueFaz: "A primeira mensagem recebe um menu com opções numeradas e o cliente escolhe por número — fila, pessoa ou arquivo — sem nenhuma resposta gerada por IA.",
+  },
+  loja_integrada: {
+    nome: "Loja Integrada",
+    oQueFaz: "Os pedidos da Loja Integrada entram no CRM e mudam de status quando a loja avisa que foram pagos, enviados ou cancelados.",
+  },
+  yampi: {
+    nome: "Conector nativo Yampi",
+    oQueFaz:
+      "Recebe webhooks da Yampi (pedidos, PIX pendente, pagamento recusado, rastreio e carrinho abandonado) e dispara automações no CRM e WhatsApp.",
   },
 };
 
@@ -465,6 +483,21 @@ const DO_SERVIDOR: RecursoOpcional[] = [
 ];
 
 const DA_EMPRESA: RecursoOpcional[] = [
+  {
+    id: "assistente_da_empresa",
+    nome: "Assistente do CRM nesta empresa",
+    oQueFaz: "Habilita a IA nos editores de follow-up e automação.",
+    nivel: "organizacao",
+    padrao: "desligado",
+    quemDecide: "admin",
+    href: "/app/settings/tenant",
+    modulo: "studio",
+    capacidade: "assistente_do_crm",
+    ler: (f) => {
+      if (f.settings === null || f.modulos === null) return "nao_lido";
+      return capacidadesLigadas(f.settings, f.modulos).includes("assistente_do_crm") ? "ligado" : "desligado";
+    },
+  },
   // `href: null` até a tela de configuração da hotelaria existir (T6 do plano
   // docs/superpowers/plans/2026-12-03-hotelaria.md, `/app/settings/hotelaria`):
   // link para tela que não existe é o defeito que o catálogo proíbe.
@@ -877,6 +910,18 @@ const DA_EMPRESA: RecursoOpcional[] = [
     href: "/app/settings/tenant",
     capacidade: "capacidade_do_produto",
     ler: peloSettings((s) => capacidadesLigadas(s, []).includes("capacidade_do_produto")),
+  },
+  {
+    id: "nota_da_equipe",
+    nome: "Nota nas conversas da equipe",
+    oQueFaz:
+      "Lê as conversas que a sua equipe conduz sem o agente e anota compromissos, objeções e a chance de compra do negócio. Cada leitura gasta IA; a empresa liga por conta própria e há teto diário de leituras.",
+    nivel: "organizacao",
+    padrao: "desligado",
+    quemDecide: "manager",
+    href: "/app/settings/automacoes",
+    capacidade: "nota_da_equipe",
+    ler: peloSettings((s) => capacidadesLigadas(s, []).includes("nota_da_equipe")),
   },
   {
     id: "propostas_da_empresa",

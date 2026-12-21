@@ -135,6 +135,11 @@ const DELIMITERS = [",", ";", "\t"] as const;
 
 /** Numera os registros antes de descartar os vazios. Uma quebra entre aspas pertence à célula. */
 export function parseCsvComLinhas(raw: string): { cells: string[]; rowNumber: number }[] {
+  return parseCsvComEstado(raw).linhas;
+}
+
+/** A catalog feed needs to know if the last field swallowed subsequent records. */
+export function parseCsvComEstado(raw: string) {
   const text = raw.replace(/^\uFEFF/, "");
   const delimiter = detectDelimiter(text);
 
@@ -193,11 +198,15 @@ export function parseCsvComLinhas(raw: string): { cells: string[]; rowNumber: nu
     row.push(field);
     rows.push({ cells: row, rowNumber });
   }
-  return rows.filter(({ cells }) => !(cells.length === 1 && cells[0] === ""));
+  return {
+    linhas: rows.filter(({ cells }) => !(cells.length === 1 && cells[0] === "")),
+    aspasAbertas: inQuotes,
+  };
 }
 
 function detectDelimiter(text: string): string {
-  const firstLine = text.split(/\r\n|\r|\n/, 1)[0] ?? "";
+  // Skip empty lines only for detection. Parsing the original text preserves row numbers.
+  const firstLine = text.match(/[^\r\n]+/)?.[0] ?? "";
   let best: string = DELIMITERS[0];
   let bestCount = -1;
   for (const d of DELIMITERS) {

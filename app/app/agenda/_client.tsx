@@ -46,9 +46,12 @@ import { resolverResponsavelDoPainel } from "@/lib/agenda/responsavel-do-painel"
 import { useVinculoDaMarcacao } from "@/lib/agenda/vinculo-da-marcacao";
 import { Button } from "@/components/ui/button";
 import { PainelDeMarcacao } from "@/components/agenda/PainelDeMarcacao";
+import { OrientacaoDaAgendaExterna } from "@/components/agenda/OrientacaoDaAgendaExterna";
+import type { AgendaExterna } from "@/lib/agenda/agenda-externa";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useAgendamentos } from "@/hooks/agenda/useAgendamentos";
 import { useFechamentosDaGrade } from "@/hooks/agenda/useFechamentosDaGrade";
+import { useBloqueiosDaGrade } from "@/hooks/agenda/useBloqueiosDaGrade";
 import { useHorariosLivres } from "@/hooks/agenda/useHorariosLivres";
 import { useMarcarAgendamento } from "@/hooks/agenda/useMarcarAgendamento";
 import {
@@ -111,6 +114,8 @@ export function AgendaClient({
   tiposIniciais,
   agendamentosIniciais,
   podeMarcar,
+  agendaExterna = null,
+  podeAbrirFeegow = false,
   funisComDatas,
   escolhaDaCamada,
 }: {
@@ -176,6 +181,8 @@ export function AgendaClient({
    * fechar. Esconder aqui é cortesia: quem decide segue sendo a rota.
    */
   podeMarcar: boolean;
+  agendaExterna?: AgendaExterna | null;
+  podeAbrirFeegow?: boolean;
   /**
    * Os funis que declaram campo de data do negócio — a matéria-prima da camada
    * "Datas dos negócios" (#3221), resolvida no servidor.
@@ -572,7 +579,6 @@ export function AgendaClient({
   // compromisso que está sendo remarcado, que só existe depois da lista de
   // agendamentos. Movê-la para lá é o que permite a lista e o PATCH concordarem.
 
-
   // OS AGENDAMENTOS SÃO REAIS, e agora TAMBÉM se atualizam sem recarregar.
   //
   // ⚠️ O comentário que estava aqui dizia que `GET /api/v1/agenda/agendamentos`
@@ -656,8 +662,8 @@ export function AgendaClient({
   // "a consulta falhou" em "publicou, só não tem vaga" — dias travados e aviso
   // nenhum, que é exatamente o que uma instalação fresca produz (a rota devolve
   // 422 porque ninguém está em `attendant_availability`).
-  const { data: horarios, isError: horariosFalharam } = useHorariosLivres(
-    marcando && tipo
+  const { data: disponibilidade, isError: horariosFalharam } = useHorariosLivres(
+    !agendaExterna && marcando && tipo
       ? {
           event_type_id: tipo.id,
           // O PROFISSIONAL ISOLADO MANDA NA CONSULTA (#4186). Sem isto, isolar a
@@ -680,6 +686,10 @@ export function AgendaClient({
         }
       : null,
   );
+  const horarios = disponibilidade && "slots" in disponibilidade ? disponibilidade : undefined;
+  const agendaExternaDoPainel =
+    agendaExterna ??
+    (disponibilidade && "agendaExterna" in disponibilidade ? disponibilidade.agendaExterna : null);
 
   const horariosPorDia = React.useMemo(() => {
     const mapa: Record<string, Array<{ instante: string; rotulo: string }>> = {};
@@ -727,7 +737,9 @@ export function AgendaClient({
       agendamentos
         .filter((a) => a.situacao !== "cancelled")
         .map((a) =>
-          a.tipoId && tiposDeServico.has(a.tipoId) && !a.duracaoFixa ? { ...a, duracaoFixa: true } : a,
+          a.tipoId && tiposDeServico.has(a.tipoId) && !a.duracaoFixa
+            ? { ...a, duracaoFixa: true }
+            : a,
         ),
     [agendamentos, tiposDeServico],
   );
@@ -737,10 +749,17 @@ export function AgendaClient({
   // parecer fechada sem estar.
   const { data: fechamentosVivos } = useFechamentosDaGrade(recorteDaGrade, fusoDaAgenda);
   const fechamentosDaGrade = React.useMemo(
-    () =>
-      (fechamentosVivos ?? []).filter((f) => isolada === null || f.responsavelId === isolada),
+    () => (fechamentosVivos ?? []).filter((f) => isolada === null || f.responsavelId === isolada),
     [fechamentosVivos, isolada],
   );
+
+  // O que trava um SERVIÇO sem travar a pessoa (#5852): bloqueio de serviço,
+  // bloqueio de recurso (aparelho locado) e o ocupado das "Agendas que bloqueiam
+  // este serviço". A leitura é a do MOTOR (`fn_agenda_bloqueios_do_servico`), e
+  // ela NÃO passa pelo filtro de profissional: não tem dono, e o laser fora do ar
+  // continua fora do ar para quem quer que esteja isolado na grade. Filtrar por
+  // pessoa aqui esconderia justamente o que a issue pediu para mostrar.
+  const { data: bloqueiosVivos } = useBloqueiosDaGrade(recorteDaGrade);
 
   /**
    * O que é ACIONÁVEL — o que a lista "Próximos" pode oferecer botão para fazer.
@@ -778,7 +797,9 @@ export function AgendaClient({
       data-fuso={fusoDeApresentacao ?? "organizacao"}
       className="flex h-full flex-col gap-4 p-6"
     >
-      {tiposIniciais.some((tipo) => tipo.servicoColetivo) && <ReservasColetivas today={hojeNaOrganizacao} zone={fusoDaAgenda} canWrite={podeMarcar}/>}
+      {tiposIniciais.some((tipo) => tipo.servicoColetivo) && (
+        <ReservasColetivas today={hojeNaOrganizacao} zone={fusoDaAgenda} canWrite={podeMarcar} />
+      )}
       {/*
         Em Suspense porque `useSearchParams` obriga: sem a fronteira, o Next
         reprova o build da rota. Fallback nulo porque a ausência do aviso é o
@@ -804,7 +825,9 @@ export function AgendaClient({
 
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight">{tituloDaAgenda ?? t("Agendamentos")}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {tituloDaAgenda ?? t("Agendamentos")}
+          </h1>
           <p className="text-sm text-muted-foreground">
             {t("O que está marcado, com quem, e quem atende — seu e da equipe.")}
           </p>
@@ -1162,7 +1185,9 @@ export function AgendaClient({
                   onChange={setResponsaveis}
                   aviso={
                     tipo.servicoColetivo
-                      ? t("Sessão coletiva: quem abre a sessão define a equipe; quem entra depois fica com a mesma.")
+                      ? t(
+                          "Sessão coletiva: quem abre a sessão define a equipe; quem entra depois fica com a mesma.",
+                        )
                       : undefined
                   }
                 />
@@ -1198,7 +1223,9 @@ export function AgendaClient({
                   aria-describedby="ajuda-do-titulo"
                 />
                 <p id="ajuda-do-titulo" className="mt-1 text-xs text-text-muted">
-                  {t("Aparece na agenda e também para o cliente, no lembrete e no convite. Em branco, usa o nome do tipo de agendamento.")}
+                  {t(
+                    "Aparece na agenda e também para o cliente, no lembrete e no convite. Em branco, usa o nome do tipo de agendamento.",
+                  )}
                 </p>
               </div>
             ) : null}
@@ -1326,7 +1353,18 @@ export function AgendaClient({
               </>
             ) : null}
           </div>
-          {tipo && (
+          {agendaExternaDoPainel && (
+            <p
+              role="status"
+              className="rounded-sm border border-border bg-surface-elevated px-3 py-2 text-sm text-text-muted"
+            >
+              <OrientacaoDaAgendaExterna
+                agenda={agendaExternaDoPainel}
+                podeAbrirFeegow={podeAbrirFeegow}
+              />
+            </p>
+          )}
+          {!agendaExternaDoPainel && tipo && (
             <div className="mt-4 shrink-0">
               <PainelDeMarcacao
                 // O mês que abre é o da organização, como a grade ao lado.
@@ -1440,7 +1478,13 @@ export function AgendaClient({
                   // causa de novo.
                   if (servicoSemCliente) {
                     return Promise.reject(
-                      new ApiError(422, "service_contact_not_found", undefined, "", fraseServicoSemCliente),
+                      new ApiError(
+                        422,
+                        "service_contact_not_found",
+                        undefined,
+                        "",
+                        fraseServicoSemCliente,
+                      ),
                     );
                   }
                   // `|| undefined` e não a string vazia: campo em branco tem de
@@ -1507,9 +1551,7 @@ export function AgendaClient({
                       // vai: quem marcou e depois trocou para um serviço não vê
                       // mais os botões, e a rota recusaria a lista.
                       team_guest_user_ids:
-                        convidadosDaEquipe.length && !tipo.servico
-                          ? convidadosDaEquipe
-                          : undefined,
+                        convidadosDaEquipe.length && !tipo.servico ? convidadosDaEquipe : undefined,
                       // O principal nunca vai na lista (o banco recusa). Vazio fica
                       // FORA do corpo: é o caminho de sempre.
                       responsible_user_ids: (() => {
@@ -1542,7 +1584,9 @@ export function AgendaClient({
                       throw erroComNomeDoResponsavel(
                         err,
                         pessoas,
-                        t("{nome} não está disponível neste horário. Escolha outro horário ou retire essa pessoa de Quem conduz."),
+                        t(
+                          "{nome} não está disponível neste horário. Escolha outro horário ou retire essa pessoa de Quem conduz.",
+                        ),
                       );
                     });
                 }}
@@ -1772,6 +1816,8 @@ export function AgendaClient({
           `AgendaInterativa`; aqui fica só o que esta tela já sabia. */}
       <AgendaInterativa
         fuso={fusoDaAgenda}
+        agendaExterna={agendaExterna}
+        podeAbrirFeegow={podeAbrirFeegow}
         visao={visao}
         ancora={ancora}
         agora={new Date()}
@@ -1780,9 +1826,14 @@ export function AgendaClient({
         agendamentos={agendamentosDaGrade}
         ocupacao={ocupacaoDaGrade}
         fechamentos={fechamentosDaGrade}
+        bloqueios={bloqueiosVivos ?? []}
         recorte={recorteDaGrade}
         tipos={tiposIniciais.map((t) => ({ id: t.id, nome: t.nome, duracaoMin: t.duracaoMin }))}
-        tipo={tipoSelecionado ? { id: tipoSelecionado.id, duracaoMin: tipoSelecionado.duracaoMin } : null}
+        tipo={
+          tipoSelecionado
+            ? { id: tipoSelecionado.id, duracaoMin: tipoSelecionado.duracaoMin }
+            : null
+        }
         // O filtro governa também a disponibilidade que a grade pinta (#4186):
         // com a Ana isolada, os blocos "livres" são os da jornada dela.
         donoId={isolada}

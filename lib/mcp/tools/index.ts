@@ -10,10 +10,11 @@
  *  `apenasHumano` no catálogo — nunca alcançável pelo agente publicado).
  */
 import type { McpToolDefinition } from "../types";
+import { feegowTools } from "./feegow";
 import { amigoTools } from "./amigo";
 import { hotelariaTools } from "./hotelaria";
 import { TOOL_CATALOG, VALID_TOOL_IDS } from "./catalog";
-import { crmSearchContacts, crmGetContact, crmProposeContactField, crmUpdateContact } from "./contacts";
+import { crmSearchContacts, crmGetContact, crmProposeContactField, crmUpdateContact, crmCreateContact } from "./contacts";
 import {
   crmPauseAi,
   crmResumeAi,
@@ -38,6 +39,7 @@ import {
   crmProposeLeadFieldsFromDocument,
   crmListLeadAttachments,
   crmGetLeadAttachment,
+  crmLinkContactToLead,
 } from "./leads";
 import { crmGetPipelineForecast, crmListPipelines } from "./pipelines";
 import { crmSendMaterial, crmSendWhatsappMessage } from "./messages";
@@ -141,6 +143,7 @@ import { crmDeleteTask } from "./tarefas-escrita";
 export const allTools: ReadonlyArray<McpToolDefinition> = [
   // módulo opcional `amigo` — fora do catálogo quando desligado (`deModuloDesligado`)
   ...amigoTools,
+  ...feegowTools,
   // módulo opcional `hotelaria` — fora do catálogo sem o módulo ou sem a capacidade da empresa
   ...hotelariaTools,
   // read
@@ -149,6 +152,8 @@ export const allTools: ReadonlyArray<McpToolDefinition> = [
   crmListAppointments,
   crmSearchContacts,
   crmGetContact,
+  // #5900 — `crm_create_contact`: cadastro sem mensagem, sem card e sem conversa.
+  crmCreateContact,
   crmProposeContactField,
   crmUpdateContact,
   crmListConversations,
@@ -222,6 +227,9 @@ export const allTools: ReadonlyArray<McpToolDefinition> = [
   crmUpdateLead,
   crmMoveLeadStage,
   crmRetomarLead,
+  // #1506 F3 — as OUTRAS pessoas do negócio: vincula/desvincula participante
+  // com papel. Fica ao lado de quem escreve no card porque o vínculo é do card.
+  crmLinkContactToLead,
   crmProposeLeadFieldsFromDocument,
   // Diagnóstico da empresa na ficha do contato (decisão D7: grava direto).
   crmSaveLeadDiagnosis,

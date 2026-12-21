@@ -15,6 +15,11 @@ export interface ModuloCatalogo {
 
 export const CATALOGO_DE_MODULOS: readonly ModuloCatalogo[] = [
   {
+    slug: "feegow",
+    nome: "Feegow (agenda de clínicas)",
+    descricao: "Consulta horários e marca consultas particulares na agenda Feegow da clínica.",
+  },
+  {
     slug: "cadencias",
     nome: "Cadências de e-mail",
     descricao: "Sequências de e-mail por negócio, com envio pela instalação, descadastro e abertura somente com consentimento. Contribuição de Marcelo (@lmarceloc), PR #1738.",
@@ -87,6 +92,11 @@ export const CATALOGO_DE_MODULOS: readonly ModuloCatalogo[] = [
       "Reservas de qualquer sistema de hotel (PMS) chegam por webhook ou API, com tradutor de campos " +
       "na tela: o hóspede vira contato, a reserva entra no funil e a jornada de mensagens anda pelas " +
       "automações. Sem instalar, não existe tabela, tela, rota, ferramenta da IA nem robô de hotelaria.",
+  },
+  {
+    slug: "studio",
+    nome: "Assistente do CRM",
+    descricao: "Permite que cada empresa habilite a IA nos editores de follow-up e automação.",
   },
 ];
 

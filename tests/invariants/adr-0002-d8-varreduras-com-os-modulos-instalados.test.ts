@@ -154,6 +154,18 @@ beforeAll(() => {
  * arquivo tem de EXISTIR: exceção que aponta para teste que sumiu não prova nada.
  */
 const PROVA_DE_MODULO: Record<string, { readonly arquivo: string; readonly razao: string }> = {
+  feegow_conexoes: {
+    arquivo: "tests/invariants/feegow-provisionadora.test.ts",
+    razao: "A sessão não tem privilégios na tabela que guarda a configuração cifrada.",
+  },
+  feegow_recibos: {
+    arquivo: "tests/invariants/feegow-provisionadora.test.ts",
+    razao: "A sessão não tem acesso direto aos recibos; o acesso é mediado pela aplicação.",
+  },
+  feegow_cadastros: {
+    arquivo: "tests/invariants/feegow-provisionadora.test.ts",
+    razao: "A sessão não tem acesso direto ao vínculo entre o contato e o paciente externo.",
+  },
   amigo_connections: {
     arquivo: "tests/invariants/amigo-modulo.test.ts",
     razao:
@@ -305,6 +317,13 @@ const PROVA_DE_MODULO: Record<string, { readonly arquivo: string; readonly razao
       "organização e zero do vizinho nos dois sentidos; agent e viewer da MESMA organização " +
       "leem zero; authenticated e anon sem insert/update/delete (escrita só pelo service_role); " +
       "protocolo único POR organização e forma fechada cobrada por CHECK.",
+  },
+  canvas_ai_histories: {
+    arquivo: "tests/invariants/assistente-historico-dos-editores.test.ts",
+    razao:
+      "Sem SELECT para authenticated: nenhuma sessão lê o histórico dos editores, nem o da " +
+      "própria organização; a função que anexa recusa anon e authenticated e só o service_role " +
+      "a executa.",
   },
 };
 

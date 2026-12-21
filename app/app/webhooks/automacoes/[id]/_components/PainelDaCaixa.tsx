@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus, Trash } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
-import { useCapacidadesLigadas } from "@/hooks/auth/AuthProvider";
+import { useCapacidadesLigadas, useModulosLigados } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import { usePipelineStages, usePipelines, useWebhookSources } from "@/hooks/webhooks/useWebhookSources";
 import { acoesQueFechamLaco, MENSAGEM_DO_LACO_DE_LEAD, TRIGGER_EVENTS } from "@/lib/schemas/webhooks";
@@ -108,6 +108,7 @@ export function PainelDoGatilho({
 }) {
   const t = useT();
   const capacidadesLigadas = useCapacidadesLigadas();
+  const modulosLigados = useModulosLigados();
   const { data: funisRes } = usePipelines();
   const { data: fontesRes } = useWebhookSources();
   const funis = funisRes?.data ?? [];
@@ -128,7 +129,7 @@ export function PainelDoGatilho({
             <SelectValue placeholder={t("Escolha o gatilho")} />
           </SelectTrigger>
           <SelectContent>
-            {TRIGGER_EVENTS.filter((ev) => gatilhoOferecido(ev, capacidadesLigadas, evento)).map((ev) => (
+            {TRIGGER_EVENTS.filter((ev) => gatilhoOferecido(ev, capacidadesLigadas, evento, modulosLigados)).map((ev) => (
               <SelectItem key={ev} value={ev}>
                 {t(TRIGGER_LABELS[ev])}
               </SelectItem>
@@ -644,6 +645,30 @@ export function PainelDaLigacao({ origem, destino, onExcluir }: { origem: string
         {t("Excluir ligação")}
       </Button>
     </div>
+  );
+}
+
+/**
+ * #5995 — o «Excluir caixa» mora no rodapé do PAINEL, não só na barra do editor.
+ *
+ * Abaixo de `lg` o painel vira folha de baixo de `75vh` e cobre a barra (que
+ * fica atrás, no `z-30`); e fechar o painel desfaz a seleção. Com o excluir só
+ * na barra, a 375 px não havia caminho por toque. O rodapé do
+ * `PainelDoCanvas` fica FORA da área rolável, então nunca sai da vista.
+ */
+export function ExcluirDaCaixa({ onExcluir }: { onExcluir: () => void }) {
+  const t = useT();
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      className="w-full text-destructive"
+      onClick={onExcluir}
+      data-testid="designer-painel-excluir"
+    >
+      <Trash size={14} aria-hidden className="mr-1" />
+      {t("Excluir caixa")}
+    </Button>
   );
 }
 

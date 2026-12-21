@@ -201,8 +201,13 @@ describe("hubSections", () => {
       // #3933: a fila de ligações ativas, ao lado do histórico de chamadas. Só com o módulo ligado.
       "/app/cold-call",
       "/app/comandas",
+      // #4783: Feegow no hub quando o módulo está instalado.
+      "/app/integrations/feegow",
       // #4227: o módulo opcional Amigo (agenda da clínica). Só com o módulo instalado.
       "/app/integrations/amigo",
+      // #5315: a conexão da Loja Integrada. Também só com o módulo ligado, e
+      // também sem linha própria no sidebar — a porta é o hub e o ⌘K.
+      "/app/integrations/loja-integrada",
       "/app/cadencias",
       // Hotelaria T7: o painel do dia; T6: os hotéis da rede. Só com o módulo instalado e ligado na empresa.
       "/app/hotelaria",

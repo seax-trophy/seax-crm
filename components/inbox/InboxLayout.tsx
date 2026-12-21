@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, startTransition } from "react";
 import { useT } from "@/hooks/i18n/useT";
+import { useAgoraDaTela } from "@/hooks/system/useAgoraDaTela";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth, usePermission } from "@/hooks/auth/AuthProvider";
@@ -8,11 +9,7 @@ import { useSectors } from "@/hooks/team/useSectors";
 import { roleAtLeast } from "@/lib/auth/types";
 import { useBulkConversations, type AcaoEmLote } from "@/hooks/inbox/useBulkConversations";
 import { useSelecaoEmLote } from "@/hooks/inbox/useSelecaoEmLote";
-import { estadoDaJanela } from "@/lib/channels/janela";
-import { recusaNotaDeVoz } from "@/lib/channels/capabilities";
-import { motivoDaJanelaFechada, motivoDoContato } from "@/lib/inbox/motivo-do-envio-bloqueado";
-import { canalMencionaEmGrupo } from "@/lib/channels/mencao-em-grupo";
-import { composerBloqueadoAteAssumir } from "@/lib/inbox/bloqueio-ate-assumir";
+import { travasDoComposer } from "@/lib/inbox/travas-do-composer";
 import { JanelaFechadaAviso } from "@/components/inbox/JanelaFechadaAviso";
 import { NumeroForaDoAr } from "@/components/inbox/NumeroForaDoAr";
 import { useClaimConversation } from "@/hooks/inbox/useClaimConversation";
@@ -20,6 +17,7 @@ import { useCloseConversation } from "@/hooks/inbox/useCloseConversation";
 import { useMarkAsRead } from "@/hooks/inbox/useMarkAsRead";
 import { gravarFiltrosLembrados, lerFiltrosLembrados } from "@/lib/inbox/filtros-lembrados";
 import {
+  useContatosDaBusca,
   useConversationsRealtime,
   type ConversationsFilters,
   type ConversationWithContact,
@@ -27,18 +25,23 @@ import {
 import { useConversation, isNotFound } from "@/hooks/inbox/useConversation";
 import { useParticipantesDaConversa } from "@/hooks/inbox/useParticipantesDaConversa";
 import { filtrarListaProtegida, useRecuperacaoDaConversa } from "@/hooks/inbox/useRecuperacaoDaConversa";
+import { useTrocaDeOrganizacaoDaConversa } from "@/hooks/inbox/useTrocaDeOrganizacaoDaConversa";
 import { ConversationList } from "./ConversationList";
 import { CoresDosCanaisProvider } from "@/hooks/channels/useCoresDosCanais";
 import { BarraDeAcoesEmLote } from "./BarraDeAcoesEmLote";
+import { EtiquetarConversasEmLote } from "./EtiquetarConversasEmLote";
 import { InboxFilters, type InboxFiltersValue, type InboxTab } from "./InboxFilters";
 import { ChatThread } from "./ChatThread";
 import { Composer, type ComposerHandle, type RascunhoDoComposer } from "./Composer";
 import { ConversationHeader } from "./ConversationHeader";
 import { BotaoIniciarConversa } from "./PainelIniciarConversa";
 import { RetentionNotice } from "./RetentionNotice";
+import { AvisoDeRitmo } from "./AvisoDeRitmo";
+import { VagaDoAssistente } from "@/components/assistente-gerencial/VagaDoAssistente";
 import { CRMSidePanel } from "./CRMSidePanel";
 import { ColunaDaInbox } from "./ColunaDaInbox";
 import { gradeDoDesktop } from "@/lib/inbox/hierarquia-da-inbox";
+import { disposicaoDaTela, type LayoutDeExtensao } from "@/lib/extensions/layout";
 import type { ModuloDaLateral } from "@/lib/inbox/modulos-da-lateral";
 import type { AbaDaPessoa } from "@/lib/inbox/abas-da-inbox";
 import type { Message as ConversationMensagem } from "@/lib/types/messaging";
@@ -49,7 +52,15 @@ import { EncaminharDialog } from "./EncaminharDialog";
 import { useEncaminharMensagem } from "@/hooks/inbox/useEncaminharMensagem";
 import { OpenConversationProvider } from "@/hooks/notifications/OpenConversationContext";
 // ADR-05: ícone de feature sai do mapa canônico, nunca do pacote direto.
-import { CaretLeft, ChatCircle, IdentificationCard, MagnifyingGlass, X } from "@/lib/ui/icons";
+import {
+  CaretLeft,
+  ChatCircle,
+  ClockCounterClockwise,
+  Hourglass,
+  IdentificationCard,
+  MagnifyingGlass,
+  X,
+} from "@/lib/ui/icons";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -300,8 +311,18 @@ interface InboxLayoutProps {
    * O painel do contato começa recolhido? Vem do cookie lido no SERVIDOR
    * (`app/app/inbox/page.tsx`), como `sidebar_collapsed` no layout da casca: é o
    * que evita o painel nascer aberto e pular para trilho depois da hidratação.
+   *
+   * `undefined` = a pessoa nunca escolheu (cookie ausente) — só aí a disposição
+   * da extensão decide. Quem abriu ou recolheu pelo botão manda (#5977).
    */
   painelRecolhidoInicial?: boolean;
+  /**
+   * A disposição de layout escolhida pela organização numa extensão (#5977).
+   * `null` = nenhuma (o padrão do produto). Vem do SERVIDOR (`app/app/inbox/page.tsx`)
+   * pelo mesmo motivo do recolhido: o primeiro paint já nasce na disposição.
+   * Não troca cor nenhuma — só a forma como as colunas da Inbox se apresentam.
+   */
+  layoutDeExtensao?: LayoutDeExtensao | null;
   /**
    * Quais módulos da lateral do contato aparecem, e em que ordem (#3008).
    *
@@ -316,6 +337,22 @@ interface InboxLayoutProps {
    * (`carregarAbasDaInbox`), pela mesma razão dos módulos acima.
    */
   abasDaInbox?: AbaDaPessoa[];
+  /**
+   * A organização assina as mensagens dos atendentes (#6541). Lido no SERVIDOR
+   * porque a configuração da assinatura é rota de gestor — o atendente não a
+   * lê — e só decide se o compositor mostra «Enviar sem assinatura».
+   */
+  assinaHumanos?: boolean;
+  /**
+   * O instante em que o SERVIDOR pintou a Inbox, em ISO (#6512).
+   *
+   * O primeiro render usa este relógio — não o do navegador — para o HTML do
+   * servidor e a hidratação dizerem a MESMA coisa sobre a janela de 24h e o
+   * "Aguardando há…". Depois de montar, a tela passa a ler o relógio de quem
+   * está olhando (é ele que decide quando a janela vence) e segue atualizando
+   * a cada 30 s. Ausente = uso isolado/teste, começa do relógio local.
+   */
+  agoraInicial?: string | null;
 }
 
 export function InboxLayout(props: InboxLayoutProps = {}) {
@@ -326,9 +363,12 @@ export function InboxLayout(props: InboxLayoutProps = {}) {
 function InboxNoEscopo({
   initialSelectedId = null,
   rascunho = null,
-  painelRecolhidoInicial = false,
+  painelRecolhidoInicial,
+  layoutDeExtensao = null,
   modulosDaLateral,
   abasDaInbox,
+  assinaHumanos = false,
+  agoraInicial = null,
 }: InboxLayoutProps = {}) {
   const t = useT();
   const { activeOrg, user } = useAuth();
@@ -452,7 +492,12 @@ function InboxNoEscopo({
    * esquerda (`toggleSidebar`). O estado local dá o retorno IMEDIATO do clique —
    * sem ele o painel só reagiria depois da volta ao servidor.
    */
-  const [painelRecolhido, setPainelRecolhido] = useState(painelRecolhidoInicial);
+  const [painelRecolhido, setPainelRecolhido] = useState(
+    // A escolha da PESSOA vence a da empresa: o layout da extensão só é o ponto
+    // de partida de quem ainda não mexeu no botão (doc 535, opção A).
+    painelRecolhidoInicial ??
+      disposicaoDaTela(layoutDeExtensao, "inbox") === "inbox-em-trilho",
+  );
   const alternarPainelDoContato = useCallback(() => {
     const proximo = !painelRecolhido;
     setPainelRecolhido(proximo);
@@ -551,6 +596,9 @@ function InboxNoEscopo({
       search: buscaValeConsulta(filterValue.search)
         ? filterValue.search
         : undefined,
+      // Com busca, a lista é o bloco MENSAGENS (#6569): o contato que casou pelo
+      // nome ou telefone vem à parte, em cima (`useContatosDaBusca`).
+      busca_em: buscaValeConsulta(filterValue.search) ? "mensagem" : undefined,
       channel_session_id: filterValue.channel_session_id,
       // A FILA (#3876): o seletor da barra vira o mesmo `sector_id` que a rota
       // lê. Sem esta linha o controle existiria e a lista não mudaria — a
@@ -605,6 +653,8 @@ function InboxNoEscopo({
   // We need the selected conversation object for header / composer / side panel.
   // Source it from the same query the list uses to avoid an extra request.
   const listaBruta = useConversationsRealtime(filters, orgId, !filaEsperaOFatoDaOrg);
+  // O bloco CONTATOS da busca (#6569). Só consulta com busca ativa.
+  const contatosBrutos = useContatosDaBusca(filters, !!orgId && !filaEsperaOFatoDaOrg);
   const conversaRef = useRef<HTMLDivElement | null>(null);
   const guardarAncora = useCallback(() => {
     const scroller = conversaRef.current?.querySelector<HTMLElement>("[data-paginas-do-historico]");
@@ -633,13 +683,33 @@ function InboxNoEscopo({
   const dadosDaLista = useMemo(() => filtrarListaProtegida(listaBruta.data, linhaPermitida),
     [listaBruta.data, linhaPermitida]);
   const listQ = { ...listaBruta, data: dadosDaLista };
+  // A MESMA régua de proteção da lista vale para o bloco de contatos.
+  const dadosDosContatos = useMemo(
+    () => (filters.search ? filtrarListaProtegida(contatosBrutos.data, linhaPermitida) : undefined),
+    [filters.search, contatosBrutos.data, linhaPermitida],
+  );
+  const contatosQ = { ...contatosBrutos, data: dadosDosContatos };
+  /** Os dois blocos, contatos primeiro, sem repetir conversa. */
+  const todasDaTela = useMemo(() => {
+    const vistas = new Set<string>();
+    const todas: ConversationWithContact[] = [];
+    for (const c of [
+      ...(dadosDosContatos?.pages.flatMap((p) => p.data) ?? []),
+      ...(dadosDaLista?.pages.flatMap((p) => p.data) ?? []),
+    ]) {
+      if (vistas.has(c.id)) continue;
+      vistas.add(c.id);
+      todas.push(c);
+    }
+    return todas;
+  }, [dadosDosContatos, dadosDaLista]);
   const recuperando = estado === "verificando" || estado === "falhou";
   const acessoEncerrado = estado === "sem-acesso" || estado === "sessao-expirada";
   if (acessoEncerrado && rascunhoVivo) setRascunhoVivo(null);
-  const inList = useMemo(() => {
-    const all = dadosDaLista?.pages.flatMap((p) => p.data) ?? [];
-    return all.find((c) => c.id === selectedId) ?? null;
-  }, [dadosDaLista, selectedId]);
+  const inList = useMemo(
+    () => todasDaTela.find((c) => c.id === selectedId) ?? null,
+    [todasDaTela, selectedId],
+  );
 
   // Deep-link para conversa fora do filtro atual (ou fora do escopo do agent):
   // busca única RLS-scoped. 404/vazio ⇒ inacessível ⇒ estado vazio claro (GAP D),
@@ -767,6 +837,14 @@ function InboxNoEscopo({
   const participaDoAtendimento = participantes.data?.some((p) => p.user_id === user.id) === true;
   const selectionNotFound =
     estado === "sem-acesso" || (needsFetch && !single.isPending && !single.data && isNotFound(single.error));
+  /**
+   * O PUSH DE OUTRA EMPRESA (#5886): antes de acusar "fora do seu acesso", a
+   * tela pergunta se a conversa é de outra organização da qual a pessoa é
+   * membro — e, sendo, a empresa ativa troca (o mesmo caminho do seletor) e a
+   * página recarrega no mesmo link. A mensagem de erro fica só para quem
+   * realmente não é membro.
+   */
+  const trocandoDeOrganizacao = useTrocaDeOrganizacaoDaConversa(selectionNotFound ? selectedId : null);
 
   const colunas = colunasDoCelular(Boolean(selectedId) || estado === "sessao-expirada");
   // O teclado do celular, medido só com conversa aberta (ver `colunasDoCelular`).
@@ -783,10 +861,7 @@ function InboxNoEscopo({
   // um POST que reusa o caminho de envio do Inbox (ver o hook).
   const encaminhar = useEncaminharMensagem();
   // As conversas já carregadas são o universo de destinos — sem busca nova.
-  const conversasDaLista = useMemo(
-    () => dadosDaLista?.pages.flatMap((p) => p.data) ?? [],
-    [dadosDaLista],
-  );
+  const conversasDaLista = todasDaTela;
 
   // LOTE (#2484, F1): a seleção múltipla e a barra de ações da Inbox. A
   // permissão de ESCRITA continua sendo a do `usePermission` — quem tem
@@ -799,6 +874,16 @@ function InboxNoEscopo({
     (user.is_platform_admin && !user.support) || roleAtLeast(activeOrg?.role, "agent");
   const selecao = useSelecaoEmLote();
   const lote = useBulkConversations();
+  // O "Etiquetar" do lote age no CONTATO de cada conversa marcada (a etiqueta
+  // que a linha mostra é a dele), sem repetir quem tem mais de uma conversa.
+  const contatosDoLote = [
+    ...new Set(
+      conversasDaLista
+        .filter((c) => selecao.selecionados.has(c.id) && podeAgir(c.id))
+        .map((c) => c.contact_id)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
 
   const rodarLote = useCallback(
     (action: AcaoEmLote, toUserId?: string, reason?: string) => {
@@ -889,11 +974,11 @@ function InboxNoEscopo({
   // A janela vence SOZINHA com a aba aberta. Sem este relógio, quem deixa o
   // inbox aberto a tarde inteira seguiria com o composer liberado numa conversa
   // que já venceu — e o bloqueio só apareceria no próximo recarregamento.
-  const [agoraJanela, setAgoraJanela] = useState(() => new Date());
-  useEffect(() => {
-    const t = setInterval(() => setAgoraJanela(new Date()), 30_000);
-    return () => clearInterval(t);
-  }, []);
+  // #6512: o primeiro render usa o instante do servidor (`agoraInicial`) e só
+  // depois de hidratar passa a ler o relógio do navegador — antes,
+  // `useState(() => new Date())` punha a hora do cliente no HTML hidratado e o
+  // React recuperava a árvore (#418) quando a distância mudava de faixa.
+  const agoraJanela = useAgoraDaTela(agoraInicial);
 
   // A janela de 24h fecha o composer, e o motivo DIZ há quanto tempo fechou.
   //
@@ -904,20 +989,22 @@ function InboxNoEscopo({
   // Reusa o `blockedReason` que já existe (contato bloqueado/anonimizado) em vez
   // de um segundo mecanismo de bloqueio: dois caminhos para desabilitar o mesmo
   // composer divergem, e o segundo esquece de cobrir o áudio ou o anexo.
-  const janela = estadoDaJanela(
-    selectedConversation?.channel_sessions?.provider ?? null,
-    selectedConversation?.last_inbound_at ?? null,
-    agoraJanela,
-  );
+  //
+  // A conta inteira (janela, contato, suporte, trava até assumir, microfone,
+  // menção) mora em `lib/inbox/travas-do-composer.ts`: o chat flutuante do funil
+  // monta o MESMO compositor e chama a MESMA função — uma cópia aqui e outra lá
+  // seria o funil deixando sair o que o Inbox barra.
+  const travas = travasDoComposer(selectedConversation, {
+    agora: agoraJanela,
+    t,
+    usuarioId: user.id,
+    suporteSomenteLeitura: supportReadonly,
+    bloquearAteAssumir: activeOrg?.interface_settings?.bloquearAteAssumir,
+    participaDoAtendimento,
+  });
   // Os textos moram em lib/inbox/motivo-do-envio-bloqueado.ts: o "Enviar link"
   // da videochamada desabilita na mesma conversa e mostra o MESMO motivo.
-  const motivoDaJanela = motivoDaJanelaFechada(
-    janela,
-    selectedConversation?.channel_sessions?.provider,
-    t,
-  );
-
-  const blockedReason = motivoDoContato(selectedConversation?.contacts, t);
+  const motivoDaJanela = travas.janelaFechada;
 
   /* ─── DIVISÓRIAS ARRASTÁVEIS (#2579) ────────────────────────────────────
    *
@@ -1167,6 +1254,7 @@ function InboxNoEscopo({
        */
       data-realtime-status={listQ.realtimeStatus}
       data-refetch-divergencias={listQ.seguranca?.divergencias ?? 0}
+      data-layout-de-extensao={disposicaoDaTela(layoutDeExtensao, "inbox") ?? undefined}
     >
       {/*
         NO CELULAR, UMA COISA POR VEZ.
@@ -1192,8 +1280,18 @@ function InboxNoEscopo({
           colunas.lista,
         )}
       >
-        <BotaoIniciarConversa />
+        {/* CELULAR DEITADO (altura curta): o cabeçalho da lista rola dentro de
+            ~45% da altura, para a lista de conversas continuar à vista. Em
+            tela alta a regra não existe — nada muda no computador nem no
+            celular em pé.
+
+            Em CSS e não em JS (`useMediaQuery` decidiria depois da hidratação
+            e pisaria a altura antes de acertar): a régua é a mesma do
+            cabeçalho da conversa, `(max-height: 600px) and (pointer: coarse)`.
+            Com ponteiro fino (notebook de janela baixa) nada muda. */}
+        <div className="shrink-0 [@media(max-height:600px)_and_(pointer:coarse)]:max-h-[45%] [@media(max-height:600px)_and_(pointer:coarse)]:overflow-y-auto">
         <InboxFilters
+          acaoDaBusca={<BotaoIniciarConversa />}
           value={filterValue}
           onChange={setFilterValue}
           filas={filasDaOrganizacao?.data ?? []}
@@ -1210,47 +1308,74 @@ function InboxNoEscopo({
             onDevolverAoAutomatico={() => rodarLote("reactivate-bot")}
             onTransferir={(toUserId, reason) => rodarLote("transfer", toUserId, reason)}
             onLimpar={selecao.limpar}
+            etiquetar={
+              <EtiquetarConversasEmLote
+                contatos={contatosDoLote}
+                orgId={activeOrg?.orgId ?? null}
+                pendente={lote.isPending}
+                onFeito={selecao.limpar}
+              />
+            }
           />
         )}
         {filterValue.tab === "unassigned" && (
           <div
-            className="flex flex-wrap items-center gap-1 border-b border-border px-3 py-1.5 text-xs"
+            className="@container flex flex-nowrap items-center gap-1 border-b border-border px-3 py-px text-xs"
             role="group"
             aria-label={t("Ordem da fila")}
             data-testid="ordem-da-fila"
           >
-            <span className="mr-1 text-text-muted">{t("Ordem:")}</span>
+            {/* AUDITORIA DE DESIGN (G2): numa linha só, e o rótulo "Ordem:" sai
+                da vista — o próprio grupo já se chama "Ordem da fila" para o
+                leitor de tela, e o texto "mr-1" gastava a largura que faltava
+                na coluna de 272 px.
+
+                Os dois rótulos juntos medem ~300 px e não cabem em 272 px: a
+                opção ATIVA mostra o texto inteiro e a outra vira ícone (o nome
+                acessível e a dica continuam inteiros, via `aria-label`/`title`).
+                Em contêiner com ≥ 21rem (336 px) — hoje a coluna vai até 300 px,
+                então é a régua para quando a lista tiver mais espaço — os dois
+                textos aparecem. */}
+            <span className="sr-only">{t("Ordem:")}</span>
             {(
               [
-                ["recentes", t("Mais recentes")],
-                ["espera", t("Esperando há mais tempo")],
+                ["recentes", t("Mais recentes"), ClockCounterClockwise],
+                ["espera", t("Esperando há mais tempo"), Hourglass],
               ] as const
-            ).map(([valor, rotulo]) => (
+            ).map(([valor, rotulo, Icone]) => (
               <button
                 key={valor}
                 type="button"
                 aria-pressed={ordemDaFila === valor}
+                aria-label={rotulo}
+                title={rotulo}
                 data-testid={`ordem-da-fila-${valor}`}
                 onClick={() => escolherOrdemDaFila(valor)}
                 className={cn(
-                  // Mesma altura de toque dos chips "Não lidos"/"Grupos" (32 px);
-                  // o rótulo não quebra — quem quebra é a faixa, entre os botões.
-                  "h-8 shrink-0 whitespace-nowrap rounded-full px-3 transition-colors",
+                  // Mesma altura dos chips "Não lidos"/"Grupos" (32 px); o
+                  // rótulo nunca quebra de linha.
+                  "inline-flex h-8 min-w-0 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 transition-colors",
                   "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
                   ordemDaFila === valor
                     ? "bg-accent-soft font-medium text-accent"
                     : "text-text-muted hover:bg-surface-elevated hover:text-text",
                 )}
               >
-                {rotulo}
+                <Icone size={14} aria-hidden />
+                <span className={ordemDaFila === valor ? undefined : "hidden @[21rem]:inline"}>
+                  {rotulo}
+                </span>
               </button>
             ))}
           </div>
         )}
+        </div>
         <div className="min-h-0 flex-1 overflow-hidden">
           <ConversationList
             listQuery={listQ}
+            contatosDaBusca={filters.search ? contatosQ : undefined}
             filters={filters}
+            agora={agoraJanela}
             selectedId={selectedId}
             onSelect={handleSelect}
             onVisibleChange={handleVisibleChange}
@@ -1272,7 +1397,7 @@ function InboxNoEscopo({
               podeAgirEmLote
                 ? () =>
                     selecao.selecionarTodos(
-                      (dadosDaLista?.pages.flatMap((p) => p.data) ?? []).map((c) => c.id).filter(podeAgir),
+                      todasDaTela.map((c) => c.id).filter(podeAgir),
                     )
                 : undefined
             }
@@ -1323,6 +1448,9 @@ function InboxNoEscopo({
               {t("Conversas")}
             </Button>
             <div className="flex-1" />
+            {/* A camada da conversa cobre o botão flutuante do Assistente: a
+                entrada dele no celular é esta vaga (#6111). Vazia sem Assistente. */}
+            <VagaDoAssistente />
             {selectedConversation && (
               <Button
                 variant="ghost"
@@ -1358,7 +1486,7 @@ function InboxNoEscopo({
           <Sheet open={fichaAberta} onOpenChange={setFichaAberta}>
             <SheetContent
               side="right"
-              className="w-[min(22rem,90vw)] overflow-y-auto p-0"
+              className="w-[min(22rem,90vw)] overflow-x-hidden overflow-y-auto overscroll-x-none p-0 [touch-action:pan-y_pinch-zoom]"
               onCloseAutoFocus={(e) => {
                 e.preventDefault();
                 portaDaFicha.current?.focus();
@@ -1379,6 +1507,7 @@ function InboxNoEscopo({
             <ConversationHeader
               key={selectedConversation.id}
               conversation={selectedConversation}
+              agora={agoraJanela}
               onAbrirConversa={handleSelect}
               onBuscar={() =>
                 buscaAberta
@@ -1419,6 +1548,7 @@ function InboxNoEscopo({
             <div className="min-h-0 flex-1 overflow-hidden">
               <ChatThread
                 conversationId={selectedConversation.id}
+                agora={agoraJanela}
                 ancoraDaRecuperacao={recuperacao.ancora}
                 onRestaurarAncora={recuperacao.soltarAncora}
                 onFalhaDaLeitura={registrarFalha}
@@ -1439,6 +1569,10 @@ function InboxNoEscopo({
               />
             </div>
             <RetentionNotice conversationId={selectedConversation.id} />
+            {/* #5893: o volume de conversas NOVAS da conexão. Fica colada no
+                composer de propósito — é ali que a próxima conversa nova vai
+                nascer, e é ali que a decisão de abrir mais uma acontece. */}
+            <AvisoDeRitmo conversationId={selectedConversation.id} />
             {selectedConversation.contacts?.id && (
               <NumeroForaDoAr
                 key={`numero:${selectedConversation.id}`}
@@ -1477,7 +1611,9 @@ function InboxNoEscopo({
           </div>
         ) : selectionNotFound ? (
           <div className="flex h-full items-center justify-center px-6 text-center text-sm text-muted-foreground">
-            {t("Conversa não encontrada ou fora do seu acesso.")}
+            {trocandoDeOrganizacao
+              ? t("Verificando o acesso à conversa…")
+              : t("Conversa não encontrada ou fora do seu acesso.")}
           </div>
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
@@ -1493,30 +1629,20 @@ function InboxNoEscopo({
               conversationId={conversaDoComposer}
               // #5879: o `@` da resposta menciona participantes só em grupo de
               // canal que sabe mencionar — pergunta à capacidade, nunca ao nome.
-              mencaoNoGrupo={
-                selectedConversation?.is_group === true &&
-                canalMencionaEmGrupo(selectedConversation?.channel_sessions?.provider)
-              }
+              mencaoNoGrupo={travas.mencaoNoGrupo}
               suspenso={recuperando}
               rascunhoGuardado={editor.id === conversaDoComposer ? editor.rascunho : null}
-              agendamentoLigado={
-                Boolean(selectedConversation?.contacts?.id && selectedConversation?.channel_session_id) && !supportReadonly
-              }
-              blockedReason={supportReadonly ? "Acompanhamento somente leitura" : blockedReason}
+              agendamentoLigado={travas.agendamentoLigado}
+              blockedReason={travas.blockedReason}
               janelaFechada={motivoDaJanela}
-              disabled={selectedConversation?.status === "closed"}
+              disabled={travas.disabled}
               // A CAIXA TRAVADA ATÉ ASSUMIR (#3012) — a opção é da ORGANIZAÇÃO e
               // chega pela mesma preferência que o menu (`interface_settings` em
               // `useAuth`). Desligada (o padrão) ninguém vê diferença: com ela
               // fora, a expressão é `false` em todo estado. Assumir a conversa
               // muda `assigned_to_user_id` e o compositor libera sozinho, porque
               // a decisão é recalculada a cada render sobre a conversa atual.
-              aguardandoAssumir={composerBloqueadoAteAssumir({
-                ligada: activeOrg?.interface_settings?.bloquearAteAssumir === true,
-                donoDaConversa: selectedConversation?.assigned_to_user_id ?? null,
-                atendenteId: user.id,
-                participanteAtivo: participaDoAtendimento,
-              })}
+              aguardandoAssumir={travas.aguardandoAssumir}
               contactName={selectedConversation?.contacts?.name ?? null}
               contactDisplayName={selectedConversation?.contacts?.display_name}
               respondendo={respondendo}
@@ -1532,7 +1658,8 @@ function InboxNoEscopo({
               onAbrirConversa={handleSelect}
               // O microfone some no canal que recusa a nota de voz que ele grava
               // (Instagram/Facebook): a pergunta é à capability, nunca ao provider.
-              recusaNotaDeVoz={recusaNotaDeVoz(selectedConversation?.channel_sessions?.provider)}
+              recusaNotaDeVoz={travas.recusaNotaDeVoz}
+              assinaHumanos={assinaHumanos}
               // O aviso é DA conversa da URL: trocar de conversa dentro da inbox
               // não pode deixar um texto sugerido no campo de outra pessoa.
               rascunho={rascunhoVivo}

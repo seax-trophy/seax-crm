@@ -98,6 +98,13 @@ export interface LeadRow {
   organization_id: string;
   contact_id: string | null;
   /**
+   * #6473 — campo calculado `contato_pessoal(crm_leads)` (migration 9765). O
+   * dublê não exige que o fixture declare: `valorDaColuna` deriva `false` salvo
+   * marcação explícita `true` (coalesce do banco para negócio sem contato ou
+   * contato normal). Caso de negócio pessoal passa `contato_pessoal: true`.
+   */
+  contato_pessoal?: boolean;
+  /**
    * #2032 — a rota `win-rates` lê estes DOIS para medir a etapa ATUAL:
    * `stage_changed_at` é o carimbo da 0071 e `created_at` é a reserva dele.
    * Opcional aqui porque a maioria dos testes não mede tempo de etapa.
@@ -582,8 +589,14 @@ export function makeDb(opts: DbOpts = {}): Registro {
     let desde = 0;
 
     // `a->b->>c` é caminho jsonb do PostgREST: desce o objeto como o banco desceria.
-    const valorDaColuna = (r: Linha, c: string): unknown =>
-      c.split(/->>?/).reduce<unknown>((v, k) => (v && typeof v === "object" ? (v as Linha)[k] : undefined), r);
+    const valorDaColuna = (r: Linha, c: string): unknown => {
+      // #6473: `contato_pessoal` é função calculada no banco com coalesce false.
+      // O fixture do quadro em geral não declara a chave; deriva false salvo
+      // marcação explícita, sem adicionar campo à linha (quebraria os snapshots
+      // de igualdade exata que comparam o negócio montado ao respondido).
+      if (c === "contato_pessoal") return r.contato_pessoal === true;
+      return c.split(/->>?/).reduce<unknown>((v, k) => (v && typeof v === "object" ? (v as Linha)[k] : undefined), r);
+    };
     const casam = () =>
       (tables[table] ?? [])
         .filter((r) => filtros.every(([c, v]) => valorDaColuna(r, c) === v))
@@ -925,6 +938,54 @@ export function makeDb(opts: DbOpts = {}): Registro {
         }
       }
       return { data: movidos, error: null };
+    }
+    // `fn_criar_lead_com_anexos` (#4544): o card e as linhas dos anexos numa
+    // transação só. O dublê aplica como o banco aplica — as duas escritas, na
+    // mesma chamada —, e é isso que os testes de "falhou, não nasceu card"
+    // medem do lado do código; a atomicidade em si é do Postgres e está em
+    // `tests/invariants/card-e-anexos-na-mesma-transacao.test.ts`.
+    if (nome === "fn_criar_lead_com_anexos") {
+      const a = args as {
+        p_org: string;
+        p_linha: Record<string, unknown>;
+        p_anexos?: Array<Record<string, unknown>>;
+      };
+      const lead: Linha = {
+        status: "open",
+        source_metadata: {},
+        tags: [],
+        custom_fields: {},
+        created_at: new Date().toISOString(),
+        ...a.p_linha,
+        organization_id: a.p_org,
+      };
+      lead.id ??= `lead-clonado-${registro.tabelas.crm_leads.length + 1}`;
+      // A escrita ENTRA no registro antes de a recusa ser perguntada, como no
+      // INSERT direto: é o `writeError` (#5281) que simula o índice único do
+      // banco a partir do que foi pedido, e ele lê `db.escritas.at(-1)`.
+      const i = nEscrita++;
+      registro.escritas.push({
+        tipo: "insert",
+        table: "crm_leads",
+        patch: lead,
+        filtros: [],
+      });
+      await new Promise((r) => setTimeout(r, 0));
+      const recusa = opts.writeError?.(i + 1, "crm_leads") ?? null;
+      if (recusa) return { data: null, error: recusa };
+      registro.tabelas.crm_leads.push(lead as never);
+      for (const [indice, anexo] of (a.p_anexos ?? []).entries()) {
+        registro.tabelas.crm_lead_attachments.push({
+          id: `anexo-clonado-${registro.tabelas.crm_lead_attachments.length + indice + 1}`,
+          organization_id: a.p_org,
+          lead_id: lead.id,
+          file_size: 0,
+          mime_type: "application/octet-stream",
+          created_by: null,
+          ...anexo,
+        } as never);
+      }
+      return { data: lead, error: null };
     }
     return { data: null, error: null };
   };
