@@ -1,8 +1,8 @@
 /** Textos fixos de apresentação; nomes de serviços não são chaves. */
 export const TEXTOS_AGENDA_CONFIGURACAO = {
   "Se não der pelo WhatsApp, avisar por e-mail": { es: "Si no se puede por WhatsApp, avisar por correo" },
-  "Vale para o contato com e-mail na ficha, quando a empresa não tem número que possa enviar ou o contato não tem telefone. O e-mail leva o mesmo texto do lembrete, com a sua marca.": {
-    es: "Vale para el contacto con correo en su ficha, cuando la empresa no tiene un número que pueda enviar o el contacto no tiene teléfono. El correo lleva el mismo texto del recordatorio, con tu marca.",
+  "Vale para o contato com e-mail na ficha, quando a empresa não tem número que possa enviar, o contato não tem telefone ou a reserva veio pelo chat do site, que ele já pode ter fechado. Se o chat for o canal escolhido acima, o lembrete sai por ele. O e-mail leva o mesmo texto do lembrete, com a sua marca.": {
+    es: "Vale para el contacto con correo en su ficha, cuando la empresa no tiene un número que pueda enviar, el contacto no tiene teléfono o la reserva llegó por el chat del sitio, que ya puede haber cerrado. Si el chat es el canal elegido arriba, el recordatorio sale por él. El correo lleva el mismo texto del recordatorio, con tu marca.",
   },
   "Para usar, configure antes o envio de e-mail desta empresa ou da instalação.": {
     es: "Para usarlo, configura antes el envío de correo de esta empresa o de la instalación.",
