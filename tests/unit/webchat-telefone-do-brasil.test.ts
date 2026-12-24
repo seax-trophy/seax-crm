@@ -37,14 +37,18 @@ describe("telefone com o país Brasil", () => {
     expect(validar(digitado)).toMatchObject({ ok: true, contato: { telefone: esperado } });
   });
 
-  it.each(["99999-0001", "(11) 9999-000", "(11) 9999-0001", "(01) 99999-0001", "abc", "11 99999 00012"])(
-    "%s é recusado com a frase do DDD",
-    (digitado) => {
-      const r = validar(digitado);
-      expect(r.ok).toBe(false);
-      expect(r.erros.telefone).toContain("DDD");
-    },
-  );
+  it.each([
+    "99999-0001",
+    "(11) 9999-000",
+    "(11) 9999-0001",
+    "(01) 99999-0001",
+    "abc",
+    "11 99999 00012",
+  ])("%s é recusado com a frase do DDD", (digitado) => {
+    const r = validar(digitado);
+    expect(r.ok).toBe(false);
+    expect(r.erros.telefone).toContain("DDD");
+  });
 
   it("sem país, nenhum DDI é inventado", () => {
     expect(validar("(11) 99999-0001", null).erros.telefone).toContain("código do país");
@@ -65,7 +69,10 @@ describe("mascararTelefoneBR", () => {
   });
 
   it("digitar tecla a tecla chega ao mesmo lugar que colar", () => {
-    const digitado = [..."11999990001"].reduce((campo, d) => modulo.mascararTelefoneBR(campo + d), "");
+    const digitado = [..."11999990001"].reduce(
+      (campo, d) => modulo.mascararTelefoneBR(campo + d),
+      "",
+    );
     expect(digitado).toBe("(11) 99999-0001");
   });
 });

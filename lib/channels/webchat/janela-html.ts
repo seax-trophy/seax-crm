@@ -18,6 +18,7 @@ import type { MarcaDeSaida } from "@/lib/branding/saida";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { IDIOMA_PADRAO, type Idioma } from "@/lib/i18n/idiomas";
 import { idiomaVisivelPorCodigo } from "@/lib/i18n/registro";
+import { PAIS_PADRAO, type CodigoDePais } from "@/lib/legal/perfil-do-pais";
 
 import { TEXTO_DO_AVISO_VERSAO, type ConfiguracaoDoChat } from "./config";
 import { paletaDaJanela, variaveisDaPaleta } from "./paleta-da-janela";
@@ -31,6 +32,8 @@ export interface EntradaDaJanela {
   origens: string[];
   /** O idioma da organização (`organizations.locale`). Ausente: português do Brasil. */
   idioma?: Idioma;
+  /** O país da organização (`perfilDaOrganizacao(...).codigo`). Ausente: Brasil, como a coluna vazia. */
+  pais?: CodigoDePais;
   /** A folha personalizada JÁ validada (`folhaDaJanela`). Nunca o texto cru da configuração. */
   folha?: string | null;
 }
@@ -147,6 +150,24 @@ html, body { margin: 0; height: 100%; background: var(--fundo); color: var(--tex
 .coleta span[role="alert"]:empty { display: none; }
 `;
 
+/**
+ * O estilo do aviso de privacidade, DEPOIS da folha do cliente e sempre presente. O aviso é o texto
+ * que o visitante aceita (o aceite é gravado com a versão dele), então tem de continuar legível com
+ * qualquer fundo e qualquer CSS. O validador recusa `!important` na folha do cliente, então estas
+ * regras vencem. O `<strong>` (controlador) e o `<a>` (política) herdam daqui: a folha do cliente
+ * só mira classes, e eles não têm classe.
+ *
+ * O aviso fica com estilo fixo e camada própria (`position: relative` + `z-index`); o CSS da janela
+ * aceita só cores e cantos, que não mudam o tamanho de nada (`PROPRIEDADES_DA_JANELA`). Todo valor
+ * aqui é o que a janela já tem sem CSS do cliente (`ESTILO` acima e o padrão do navegador): sem
+ * folha, nada muda na tela.
+ */
+export const ESTILO_DO_AVISO = `
+.aviso { color: var(--suave) !important; background-color: var(--fundo) !important;
+  border-style: none !important; border-radius: 0 !important;
+  position: relative !important; z-index: 1 !important; }
+`;
+
 /** Monta a janela. `csp` vai no cabeçalho da resposta; `html` é o corpo. */
 export function montarJanela(entrada: EntradaDaJanela): JanelaMontada {
   const { chave, marca, config, controlador } = entrada;
@@ -204,9 +225,11 @@ export function montarJanela(entrada: EntradaDaJanela): JanelaMontada {
       telefone: config.coleta?.telefone ?? "opcional",
       email: config.coleta?.email ?? "opcional",
     },
-    // Empresa do Brasil: o visitante digita DDD + número e o script completa o +55. Nos outros
-    // idiomas não há um país só, e o telefone segue pedido com + e o código.
-    paisDoTelefone: idioma === "pt-BR" ? "BR" : null,
+    // Empresa do Brasil: o visitante digita DDD + número e o script completa o +55. O país é o
+    // da organização, a mesma régua de `telefoneDoPais` (lib/schemas/contacts.ts), e não o
+    // idioma: uma empresa de Portugal pode usar o sistema em pt-BR. Fora do Brasil, o telefone
+    // segue pedido com + e o código. Só "BR" ou nulo chega ao visitante.
+    paisDoTelefone: (entrada.pais ?? PAIS_PADRAO) === PAIS_PADRAO ? "BR" : null,
     versaoDoAviso: TEXTO_DO_AVISO_VERSAO,
     controlador: { razaoSocial: controlador.razaoSocial, politicaUrl: politica },
     // Ajustes da janela (Tarefa 10a): valores com padrao quando ausentes.
@@ -227,6 +250,7 @@ export function montarJanela(entrada: EntradaDaJanela): JanelaMontada {
 <meta name="robots" content="noindex">
 <title>${escaparHtml(titulo)}</title>
 <style>${ESTILO}</style>${entrada.folha ? `\n<style>${entrada.folha}</style>` : ""}
+<style>${ESTILO_DO_AVISO}</style>
 </head>
 <body>
 <div id="webchat-app">
