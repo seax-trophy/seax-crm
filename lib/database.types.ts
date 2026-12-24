@@ -16173,6 +16173,14 @@ export type Database = {
       // `decrypt_cpf(uuid, text)` com o propósito da leitura. O argumento é opcional
       // no cliente porque a chamada de um argumento continua válida — é o export.
       decrypt_cpf: { Args: { p_contact_id: string; p_purpose?: string | null }; Returns: string };
+      contato_pessoal:
+        | { Args: { p: Database["public"]["Tables"]["crm_proposals"]["Row"] }; Returns: boolean }
+        | { Args: { t: Database["public"]["Tables"]["crm_tasks"]["Row"] }; Returns: boolean }
+        | { Args: { d: Database["public"]["Tables"]["demandas"]["Row"] }; Returns: boolean }
+        | { Args: { e: Database["public"]["Tables"]["followup_enrollments"]["Row"] }; Returns: boolean }
+        | { Args: { j: Database["public"]["Tables"]["cron_jobs"]["Row"] }; Returns: boolean }
+        | { Args: { a: Database["public"]["Tables"]["crm_lead_activities"]["Row"] }; Returns: boolean }
+        | { Args: { p: Database["public"]["Tables"]["people"]["Row"] }; Returns: boolean };
       emit_event: {
         Args: {
           p_entity_id: string;
@@ -16387,6 +16395,10 @@ export type Database = {
         Returns: boolean;
       };
       fn_aviso_aponta_para_algo_que_existe: {
+        Args: { p_org: string; p_ref_id: string; p_ref_kind: string };
+        Returns: boolean;
+      };
+      fn_aviso_de_contato_pessoal: {
         Args: { p_org: string; p_ref_id: string; p_ref_kind: string };
         Returns: boolean;
       };
@@ -16639,10 +16651,12 @@ export type Database = {
         Args: { p_contact: string; p_org: string };
         Returns: number;
       };
+      fn_contatos_pessoais_de_outras_pessoas: { Args: Record<PropertyKey, never>; Returns: string[] };
       fn_conversa_remove_trechos_do_rag: {
         Args: { p_conversation: string; p_org: string };
         Returns: number;
       };
+      fn_conversas_pessoais_de_outras_pessoas: { Args: Record<PropertyKey, never>; Returns: string[] };
       fn_conversation_assign: {
         Args: {
           p_conversation_id: string;

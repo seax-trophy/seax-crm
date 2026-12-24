@@ -5262,8 +5262,8 @@ export const DICIONARIO: Traducoes = {
   "Endereço definido por você — o CRM não sabe onde ele fica": {
     es: "Dirección definida por ti — el CRM no sabe dónde queda",
   },
-  "O padrão recomendado para conversar com o cliente: é o que melhor segue instruções longas e usa as ferramentas do CRM.": {
-    es: "La opción recomendada por defecto para conversar con el cliente. Es la que mejor sigue instrucciones largas y usa las herramientas del CRM.",
+  "O padrão recomendado para conversar com o cliente: é o que melhor segue instruções longas e usa as ferramentas do CRM. No Conhecimento, esta chave basta no modo Leitura direta, que se liga em cada agente. Para a Busca por assunto e para ouvir os áudios do cliente, é preciso outra chave: a da OpenAI serve para as duas.": {
+    es: "La opción recomendada por defecto para conversar con el cliente. Es la que mejor sigue instrucciones largas y usa las herramientas del CRM. En Conocimiento, esta clave basta en el modo Lectura directa, que se activa en cada agente. Para la Búsqueda por tema y para escuchar los audios del cliente hace falta otra clave: la de OpenAI sirve para las dos.",
   },
   "Na configuração padrão, transcreve áudio. Para indexar material, uma chave OpenAI ou OpenRouter atende ao mesmo modelo de embedding.": {
     es: "En la configuración predeterminada, transcribe audio. Para indexar material, una clave de OpenAI u OpenRouter puede usar el mismo modelo de embeddings.",
@@ -9677,6 +9677,7 @@ export const DICIONARIO: Traducoes = {
   "Nova York (EUA)": { es: "Nueva York (EE. UU.)" },
   "Los Angeles (EUA)": { es: "Los Ángeles (EE. UU.)" },
   "Roma": { es: "Roma" },
+  "Kyiv (Ucrânia)": { es: "Kyiv (Ucrania)" },
   "Beirute (Líbano)": { es: "Beirut (Líbano)" },
   Beirute: { es: "Beirut" },
   UTC: { es: "UTC" },
@@ -9708,6 +9709,7 @@ export const DICIONARIO: Traducoes = {
   "Saia do acompanhamento para desativar módulos.": { es: "Sal del modo de seguimiento para desactivar módulos." },
   "O escopo actor:module é reservado aos módulos conectados.": { es: "El alcance actor:module está reservado a los módulos conectados." },
   "O escopo integration é reservado às chaves de integração.": { es: "El alcance integration está reservado a las claves de integración." },
+  "O escopo aud:mcp é reservado às conexões por autorização.": { es: "El alcance aud:mcp está reservado a las conexiones por autorización." },
   Revogar: { es: "Revocar" },
   "Criar novo token": { es: "Crear nuevo token" },
   "O plaintext será mostrado apenas uma vez.": {
@@ -9739,8 +9741,8 @@ export const DICIONARIO: Traducoes = {
   "Tratar o token como gerente (necessário p/ criar e atribuir)": {
     es: "Tratar el token como gerente (necesario para crear y asignar)",
   },
-  "Tratar o token como administrador: as permissões marcadas agem com poder de administrador (junto de AGIR no CRM, cria agentes de IA e rascunhos e configura, busca e pausa a prospecção)": {
-    es: "Tratar el token como administrador: los permisos marcados actúan con poder de administrador (junto con ACTUAR en el CRM, crea agentes de IA y borradores y configura, busca y pausa la prospección)",
+  "Tratar o token como administrador: as permissões marcadas agem com poder de administrador (junto de AGIR no CRM, configura, busca e pausa a prospecção)": {
+    es: "Tratar el token como administrador: los permisos marcados actúan con poder de administrador (junto con ACTUAR en el CRM, configura, busca y pausa la prospección)",
   },
   "Ler a configuração do agente de IA e dos roteadores de IA (exige papel de administrador)": {
     es: "Leer la configuración del agente de IA y de los enrutadores de IA (requiere rol de administrador)",
@@ -11361,6 +11363,9 @@ export const DICIONARIO: Traducoes = {
     es: "No tienes ninguna organización activa. Configura tu organización o acepta una invitación.",
   },
   "Configurar minha organização": { es: "Configurar mi organización" },
+  "Você não pertence a nenhuma organização. Abra “Gerenciar organizações” para escolher ou criar uma.": {
+    es: "No perteneces a ninguna organización. Abre “Administrar organizaciones” para elegir o crear una.",
+  },
   "Campos personalizados": { es: "Campos personalizados" },
   "Campos definidos no funil padrão da organização.": {
     es: "Campos definidos en el embudo predeterminado de la organización.",
@@ -13182,6 +13187,9 @@ export const DICIONARIO: Traducoes = {
   "perderá acesso ao tenant. Esta ação pode ser desfeita reconvidando o membro.": {
     es: "perderá el acceso al tenant. Puedes deshacerlo volviendo a invitar al miembro.",
   },
+  "Os contatos pessoais dessa pessoa ficam sem dono: gerente e administrador poderão desmarcá-los, e as conversas voltam a aparecer para a equipe.": {
+    es: "Los contactos personales de esa persona quedan sin dueño: el gerente y el administrador podrán desmarcarlos, y las conversaciones vuelven a aparecer para el equipo.",
+  },
   "Acesso revogado.": { es: "Acceso revocado." },
   "Manual (atendente puxa da fila)": { es: "Manual (el asesor toma de la cola)" },
   "Rodízio (distribui automático)": { es: "Rotación (distribución automática)" },
@@ -13822,7 +13830,7 @@ export const DICIONARIO: Traducoes = {
   "Razoável": { es: "Aceptable" },
   "Boa": { es: "Buena" },
   "Forte": { es: "Fuerte" },
-  "8 ou mais caracteres": { es: "8 o más caracteres" },
+  "12 ou mais caracteres": { es: "12 o más caracteres" },
   "Uma letra": { es: "Una letra" },
   "Um número": { es: "Un número" },
   "Um símbolo": { es: "Un símbolo" },
@@ -14475,6 +14483,7 @@ export const DICIONARIO: Traducoes = {
   "Pronto para preparar material.": { es: "Listo para preparar material." },
   "Falta uma chave de embedding para o agente aprender o seu material": { es: "Falta una clave de embeddings para que el agente aprenda tu material" },
   "O material é preparado pela OpenAI (text-embedding-3-small, também pela OpenRouter) ou pelo Google (gemini-embedding-001). Sem uma dessas chaves, você pode cadastrar o documento, mas ele fica esperando para ser preparado.": { es: "El material lo prepara OpenAI (text-embedding-3-small, también mediante OpenRouter) o Google (gemini-embedding-001). Sin una de esas claves, puedes registrar el documento, pero quedará pendiente de preparación." },
+  "Se você só tem a chave da conversa, o agente ainda pode ler perguntas e respostas, textos colados e arquivos, sem esse preparo. Abra o agente, marque o material e, em “Como ele consulta esse material”, escolha “Leitura direta”.": { es: "Si solo tienes la clave de la conversación, el agente igual puede leer preguntas y respuestas, textos pegados y archivos, sin esa preparación. Abre el agente, marca el material y, en “Cómo consulta ese material”, elige “Lectura directa”." },
   "Provedor da chave de embedding": { es: "Proveedor de la clave de embeddings" },
   "O texto dos materiais é enviado ao provedor escolhido para preparar a busca.": { es: "El texto de los materiales se envía al proveedor elegido para preparar la búsqueda." },
   "Chave da OpenRouter": { es: "Clave de OpenRouter" },
@@ -20672,6 +20681,7 @@ export const DICIONARIO: Traducoes = {
   "propostas": { es: "propuestas" },
   "pedidos": { es: "pedidos" },
   "tarefas": { es: "tareas" },
+  "venda": { es: "venta" },
   "vendas": { es: "ventas" },
   "recebimentos": { es: "cobros" },
   "captações de lead": { es: "capturas de leads" },
@@ -26328,6 +26338,34 @@ export const DICIONARIO: Traducoes = {
   "Este é o texto mostrado na tela de pareamento. A versão aceita fica guardada na auditoria (SHA-256), então mudar o texto depois não altera o que alguém já aceitou.": { es: "Este es el texto que se muestra en la pantalla de emparejamiento. La versión aceptada queda guardada en la auditoría (SHA-256), así que cambiar el texto después no altera lo que alguien ya aceptó." },
   "Aceite do risco salvo.": { es: "Aceptación del riesgo guardada." },
   "Salvar aceite do risco": { es: "Guardar aceptación del riesgo" },
+  // Modo TV dentro do Desempenho (#6429, decisão A' — meta por loja, ranking do mês e faixa «Hoje»)
+  "Modo TV": { es: "Modo TV" },
+  "Abrir modo TV": { es: "Abrir modo TV" },
+  "Sair do modo TV": { es: "Salir del modo TV" },
+  "Aberta numa conta que não é «Somente leitura»: os números seguem o que essa conta pode ver. Para a TV, use uma conta «Somente leitura».": {
+    es: "Abierta en una cuenta que no es «Solo lectura»: los números siguen lo que esa cuenta puede ver. Para la TV, usa una cuenta «Solo lectura».",
+  },
+  "Meta do mês e o dia de hoje, atualizados sozinhos a cada 20 segundos.": {
+    es: "Meta del mes y el día de hoy, actualizados solos cada 20 segundos.",
+  },
+  "Meta do mês por loja": { es: "Meta del mes por tienda" },
+  "A meta de cada loja é a soma das metas dos vendedores dela.": {
+    es: "La meta de cada tienda es la suma de las metas de sus vendedores.",
+  },
+  "Nenhuma meta de vendedor cadastrada para este mês.": {
+    es: "Ninguna meta de vendedor registrada para este mes.",
+  },
+  "Sem loja": { es: "Sin tienda" },
+  "Vendido": { es: "Vendido" },
+  "Meta": { es: "Meta" },
+  "Ranking do mês": { es: "Ranking del mes" },
+  "Nenhuma venda fechada neste mês.": { es: "Ninguna venta cerrada en este mes." },
+  "Leads novos": { es: "Leads nuevos" },
+  "Passados pela IA": { es: "Pasados por la IA" },
+  "Visitas": { es: "Visitas" },
+  "Alguns números podem estar incompletos porque a leitura atingiu o limite de linhas.": {
+    es: "Algunos números pueden estar incompletos porque la lectura alcanzó el límite de líneas.",
+  },
   "Parar sem responder quando o cliente mandar áudio": { es: "Detenerse sin responder cuando el cliente envíe un audio" },
   "Ao chegar um áudio, o agente não envia nenhuma mensagem e a conversa fica para a equipe. Para a IA voltar, clique em Devolver ao automático.": { es: "Cuando llega un audio, el agente no envía ningún mensaje y la conversación queda para el equipo. Para que la IA vuelva, haz clic en Devolver al automático." },
   // Horário do agente por dia da semana (#6313).
