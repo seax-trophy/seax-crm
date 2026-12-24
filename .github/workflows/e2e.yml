@@ -1667,6 +1667,11 @@ jobs:
       # 2026-12-17 (runs 49973759270, 49975482356 e 49975327243), preparo de
       # 311, 337 e 400 s e total do job de 1071, 1104 e 1195 s, contra o
       # orçamento de 1440 s.
+      #
+      # `pedido-de-estrela` entrou na 8 em 2026-12-21, logo depois de
+      # `system-update`: usa o mesmo arranjo (o `e2e-dono` com TOTP, o seed
+      # `seed-e2e-system-update` e um heartbeat assinado com INTERNAL_SECRET) e
+      # um login só. PREVISÃO, não medida no CI: ~30 s.
       SPECS_PARTE_8: >-
         paineis-de-origem-e-vendas.spec.ts
         numero-sem-whatsapp.spec.ts
@@ -1681,6 +1686,7 @@ jobs:
         moeda-da-organizacao.spec.ts
         webhooks.spec.ts
         system-update.spec.ts
+        pedido-de-estrela.spec.ts
         respostas-rapidas-conteudos.spec.ts
         b2b-vinculos-pela-tela.spec.ts
         mcp-oauth-chatgpt.spec.ts
@@ -1688,6 +1694,7 @@ jobs:
         agente-novo-e-uso.spec.ts
         capacidades-do-agente.spec.ts
         codigo-pix-sem-assinatura.spec.ts
+        recados-canal-dormente.spec.ts
 
       # ─── FORA_DO_CI — as que ficaram fora, e o motivo de cada uma ───
       #
@@ -1722,12 +1729,23 @@ jobs:
       # em `cobranca-revendedor`, contra o dublê que assina os avisos de
       # verdade. Só esta prova que a Stripe real ainda responde o contrato da
       # versão fixada. Sem a chave, ela pula; o cabeçalho tem a receita.
+      #
+      # `recados-canal-ativo` entrou aqui em 2026-12-22: o servidor do app tem de
+      # NASCER com uma chave pública de teste (RECADOS_CHAVE_PUBLICA) e apontado
+      # para um receptor local (RECADOS_ORIGEM), e isso é ambiente do
+      # `next start`, não da spec — ligá-lo no `.env.e2e` de todas as partes
+      # poria a faixa de estreia em toda tela do dono e mudaria o que as outras
+      # specs medem. O que o CI prova é a `recados-canal-dormente` (PARTE_8): a
+      # versão sem chave não mostra nem pede nada. Sem as variáveis, a ativa
+      # pula; o cabeçalho dela tem a receita. Ela TEM de rodar antes do PR que
+      # embute a chave, que também aposenta a dormente.
       FORA_DO_CI: >-
         cadastro-sem-confirmacao-de-email.spec.ts
         aviso-de-caso-chega-no-whatsapp.spec.ts
         jev-chave-real.spec.ts
         modelos-do-parceiro-editar-apagar.spec.ts
         cobranca-stripe-teste.spec.ts
+        recados-canal-ativo.spec.ts
     steps:
       # ── O RELÓGIO DESTA PARTE: ONDE O TETO DE 30 MIN COMEÇA A CONTAR ──────
       #
