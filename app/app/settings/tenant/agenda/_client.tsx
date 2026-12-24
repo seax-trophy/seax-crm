@@ -352,7 +352,7 @@ function LembreteDoCompromisso({
         <span>
           {emailDisponivel
             ? t(
-                "Vale para o contato com e-mail na ficha, quando a empresa não tem número que possa enviar ou o contato não tem telefone. O e-mail leva o mesmo texto do lembrete, com a sua marca.",
+                "Vale para o contato com e-mail na ficha, quando a empresa não tem número que possa enviar, o contato não tem telefone ou a reserva veio pelo chat do site, que ele já pode ter fechado. Se o chat for o canal escolhido acima, o lembrete sai por ele. O e-mail leva o mesmo texto do lembrete, com a sua marca.",
               )
             : t("Para usar, configure antes o envio de e-mail desta empresa ou da instalação.")}
         </span>

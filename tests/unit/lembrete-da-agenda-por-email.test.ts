@@ -12,6 +12,7 @@ const m = vi.hoisted(() => ({
   temEmail: vi.fn(),
   teto: vi.fn(),
   conversa: vi.fn(),
+  janela: vi.fn(),
   audit: vi.fn(),
   rows: {} as Record<string, Array<Record<string, unknown>>>,
   erro: null as string | null,
@@ -31,7 +32,7 @@ vi.mock("@/lib/branding/saida", async (original) => ({
 vi.mock("@/lib/audit", () => ({ audit: m.audit }));
 vi.mock("@/app/api/v1/messages/_handler", () => ({ sendMessageHandler: m.enviar }));
 vi.mock("@/lib/automation/start-conversation", () => ({ ensureConversation: m.conversa }));
-vi.mock("@/lib/automation/janela-do-canal", () => ({ adiarAteAJanelaAbrir: async () => null }));
+vi.mock("@/lib/automation/janela-do-canal", () => ({ adiarAteAJanelaAbrir: m.janela }));
 vi.mock("@/lib/automation/throttle", () => ({ espacarEnvio: async () => {} }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
@@ -123,6 +124,7 @@ beforeEach(() => {
   m.ordem = [];
   m.temEmail.mockResolvedValue(true);
   m.teto.mockResolvedValue({ allowed: true });
+  m.janela.mockResolvedValue(null);
   m.email.mockImplementation(async () => {
     m.ordem.push("email");
     return { ok: true, id: "e1", via: "smtp" };
@@ -245,5 +247,122 @@ describe("sem WhatsApp, o lembrete sai por e-mail", () => {
     });
     await rodar();
     expect(email().text).not.toContain("chega por aqui");
+  });
+});
+
+describe("reserva pelo chat do site: o visitante já pode ter fechado a janela", () => {
+  const sessao = (id: string, provider: string) => ({
+    id,
+    organization_id: "org",
+    provider,
+    status: "WORKING",
+    archived_at: null,
+  });
+  /** A reserva nasceu numa conversa daquele canal. */
+  const reservaDaConversaDe = (canal: string) => {
+    reserva().conversation_id = "conversa-da-reserva";
+    m.rows.conversations = [
+      {
+        id: "conversa-da-reserva",
+        organization_id: "org",
+        contact_id: "cliente",
+        channel_session_id: canal,
+        last_inbound_at: new Date().toISOString(),
+      },
+    ];
+  };
+  const soPorEmail = () => {
+    expect(m.email).toHaveBeenCalledTimes(1);
+    expect(email().to).toBe("ana@example.com");
+    expect(m.enviar).not.toHaveBeenCalled();
+    expect(m.conversa).not.toHaveBeenCalled();
+    expect(reserva().reminder_sent_offsets_minutes).toEqual([60]);
+  };
+  const soPeloCanal = (canal: string) => {
+    expect(m.enviar).toHaveBeenCalledTimes(1);
+    expect(m.conversa.mock.calls[0]?.[3]).toBe(canal);
+    expect(m.email).not.toHaveBeenCalled();
+  };
+
+  beforeEach(() => {
+    m.rows.channel_sessions = [sessao("chat", "webchat")];
+  });
+
+  it("chat como único canal: sai um e-mail, nada no chat, com carimbo antes e auditoria", async () => {
+    await rodar();
+    soPorEmail();
+    expect(m.ordem.indexOf("update:calendar_appointments")).toBeLessThan(m.ordem.indexOf("email"));
+    expect(linhas("agent_inbox_items")).toHaveLength(0);
+    expect(m.audit).toHaveBeenCalledWith(
+      expect.objectContaining({ resourceId: "reserva", metadata: expect.objectContaining({ por: "email" }) }),
+    );
+  });
+
+  it("reserva feita numa conversa do chat: idem", async () => {
+    reservaDaConversaDe("chat");
+    await rodar();
+    soPorEmail();
+  });
+
+  it("empresa com WhatsApp ativo e reserva feita pelo chat: por e-mail", async () => {
+    m.rows.channel_sessions = [sessao("qr", "waha"), sessao("chat", "webchat")];
+    reservaDaConversaDe("chat");
+    await rodar();
+    soPorEmail();
+  });
+
+  it("a segunda rodada não reenvia, por caminho nenhum", async () => {
+    await rodar();
+    await rodar();
+    soPorEmail();
+  });
+
+  it("a janela de envio do canal não segura o e-mail", async () => {
+    m.janela.mockResolvedValue(new Date(Date.now() + 60 * 60_000));
+    await rodar();
+    soPorEmail();
+    expect(m.janela).not.toHaveBeenCalled();
+  });
+
+  it("teto por hora: não gasta o lembrete nem cai para o chat", async () => {
+    m.teto.mockResolvedValue({ allowed: false });
+    await rodar();
+    expect(m.email).not.toHaveBeenCalled();
+    expect(m.enviar).not.toHaveBeenCalled();
+    expect(reserva().reminder_sent_offsets_minutes).toEqual([]);
+  });
+
+  it("provedor recusou: a equipe é avisada e o chat não vira segunda tentativa", async () => {
+    m.email.mockResolvedValue({ ok: false, error: "send_failed" });
+    await rodar();
+    await rodar();
+    expect(m.email).toHaveBeenCalledTimes(1);
+    expect(m.enviar).not.toHaveBeenCalled();
+    expect(linha("agent_inbox_items").title).toBe("O lembrete por e-mail não foi enviado");
+  });
+
+  it.each([
+    ["opção desligada no tipo", () => void (tipo().reminder_email_enabled = false)],
+    ["contato sem e-mail", () => void (contato().email = null)],
+    ["e-mail inválido", () => void (contato().email = "ana@")],
+    ["sem envio configurado", () => void m.temEmail.mockResolvedValue(false)],
+    ["chat escolhido no tipo", () => void (tipo().reminder_channel_session_id = "chat")],
+  ])("%s: sai pelo chat", async (_caso, preparar) => {
+    preparar();
+    await rodar();
+    soPeloCanal("chat");
+  });
+
+  it("WhatsApp ativo e reserva que não veio do chat: só pelo WhatsApp", async () => {
+    m.rows.channel_sessions = [sessao("qr", "waha"), sessao("chat", "webchat")];
+    await rodar();
+    soPeloCanal("qr");
+  });
+
+  it.each(["waha", "twilio", "telegram"])("reserva numa conversa de %s: não muda", async (provider) => {
+    m.rows.channel_sessions = [sessao("canal", provider)];
+    reservaDaConversaDe("canal");
+    await rodar();
+    soPeloCanal("canal");
   });
 });

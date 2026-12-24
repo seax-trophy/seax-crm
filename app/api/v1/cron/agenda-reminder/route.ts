@@ -24,7 +24,9 @@
  * **E-mail é a segunda porta, nunca a segunda mensagem.** Com `reminder_email_enabled`
  * no tipo (desligado de fábrica), o lembrete que não pode sair por mensagem vai ao
  * e-mail do contato, com o mesmo texto e o mesmo carimbo. Se há número que possa
- * enviar, é por ele que sai, e só por ele.
+ * enviar, é por ele que sai, e só por ele. O canal que só fala com quem está com a
+ * conversa aberta (`avisaForaDaTela`) também cede ao e-mail: horas depois, a janela
+ * provavelmente já foi fechada. Escolhido no tipo, ele vale, como todo canal escolhido.
  *
  * **A janela de envio vale.** Um lembrete que chega às 6h da manhã é o tipo de
  * mensagem que faz o número ser denunciado. Fora da janela do canal a rodada
@@ -151,6 +153,7 @@ import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AUTORIDADE_LOCAL } from "@/lib/agenda/autoridade";
+import { avisaForaDaTela } from "@/lib/channels/capabilities";
 import { aplicarMolde } from "@/lib/agenda/molde";
 import {
   resolverRemetenteDoLembrete,
@@ -213,7 +216,7 @@ interface TipoDoCompromisso {
   reminder_meta_template_id?: string | null;
   name: string;
   reminder_enabled: boolean;
-  /** Sem canal que envie, ou contato sem telefone: o lembrete vai por e-mail (migration 9799). */
+  /** Sem canal que alcance o contato (ver `paraEmail`): o lembrete vai por e-mail (migration 9799). */
   reminder_email_enabled?: boolean;
   reminder_minutes_before: number;
   reminder_extra_offsets_minutes: number[] | null;
@@ -891,9 +894,12 @@ async function handle(req: NextRequest): Promise<Response> {
     const porModelo = modelo ? valoresDoModeloDoLembrete(modelo, pecasParaOModelo(dadosDoLembrete)) : null;
 
     // Falha de LEITURA do canal não vira e-mail: a próxima rodada lê de novo e o
-    // número que existe continua sendo a porta.
-    const paraEmail =
-      !escolha.canal && !porModelo && escolha.motivo !== "falha_ao_ler_remetente" ? emailDoContato : null;
+    // número que existe continua sendo a porta. Com canal, o e-mail só passa à frente
+    // do que não avisa fora da tela, e só se ninguém o escolheu no tipo.
+    const cedeAoEmail = escolha.canal
+      ? !tipo.reminder_channel_session_id && !avisaForaDaTela(escolha.canal.provider)
+      : !porModelo && escolha.motivo !== "falha_ao_ler_remetente";
+    const paraEmail = cedeAoEmail ? emailDoContato : null;
 
     await atualizarAvisoDeRemetente(
       admin,
