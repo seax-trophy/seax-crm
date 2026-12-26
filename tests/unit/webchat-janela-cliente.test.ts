@@ -94,7 +94,9 @@ describe("lerEventos", () => {
     return {
       read: () =>
         Promise.resolve(
-          i < pedacos.length ? { done: false, value: pedacos[i++] } : { done: true, value: undefined },
+          i < pedacos.length
+            ? { done: false, value: pedacos[i++] }
+            : { done: true, value: undefined },
         ),
     };
   }
@@ -149,7 +151,10 @@ const CONFIG_PADRAO = {
   cor: "#123456",
   coleta: { nome: "obrigatorio", telefone: "opcional", email: "oculto" },
   versaoDoAviso: "v1",
-  controlador: { razaoSocial: "Loja Exemplo Ltda", politicaUrl: "https://loja.exemplo.com.br/privacidade" },
+  controlador: {
+    razaoSocial: "Loja Exemplo Ltda",
+    politicaUrl: "https://loja.exemplo.com.br/privacidade",
+  },
   avatar: "https://exemplo.com.br/avatar.png",
   autoAbrirSegundos: 30,
   som: true,
@@ -213,7 +218,9 @@ function stream(pedacos: unknown[]) {
   const leitor = {
     read: () =>
       Promise.resolve(
-        i < pedacos.length ? { done: false, value: pedacos[i++] } : { done: true, value: undefined },
+        i < pedacos.length
+          ? { done: false, value: pedacos[i++] }
+          : { done: true, value: undefined },
       ),
   };
   return {
@@ -241,13 +248,17 @@ function roteador(rotas: Rotas = {}, eventos: string[] = []) {
     if (url.endsWith("/sessao")) {
       return rotas.sessao
         ? rotas.sessao()
-        : Promise.resolve(json(200, { data: { token: "T1", visitante_id: "v1", configuracao: {} } }));
+        : Promise.resolve(
+            json(200, { data: { token: "T1", visitante_id: "v1", configuracao: {} } }),
+          );
     }
     if (url.endsWith("/eventos")) {
       return rotas.eventos ? rotas.eventos() : Promise.resolve(stream(eventos));
     }
     if (url.endsWith("/mensagens") && init.method === "GET") {
-      return Promise.resolve(rotas.historico ? rotas.historico() : json(200, { data: { mensagens: [] } }));
+      return Promise.resolve(
+        rotas.historico ? rotas.historico() : json(200, { data: { mensagens: [] } }),
+      );
     }
     if (url.endsWith("/mensagens")) {
       const corpo = JSON.parse(String(init.body)) as { mensagem_id: string };
@@ -313,7 +324,9 @@ async function abrirJanela(
 }
 
 function botao(texto: string): HTMLButtonElement {
-  const achado = Array.from(document.querySelectorAll("button")).find((b) => b.textContent === texto);
+  const achado = Array.from(document.querySelectorAll("button")).find(
+    (b) => b.textContent === texto,
+  );
   if (!achado) throw new Error("botão ausente: " + texto);
   return achado;
 }
@@ -350,7 +363,11 @@ describe("janela no DOM", () => {
   });
 
   it("texto de resposta com <img onerror> aparece como texto, sem elemento filho", async () => {
-    const malicioso = JSON.stringify({ id: "m1", texto: "<img src=x onerror=alert(1)>", em: "2026-11-21T10:00:00Z" });
+    const malicioso = JSON.stringify({
+      id: "m1",
+      texto: "<img src=x onerror=alert(1)>",
+      em: "2026-11-21T10:00:00Z",
+    });
     const r = roteador({}, [`event: mensagem\ndata: ${malicioso}\n\n`]);
     await abrirJanela(r.fn, SOMENTE_CONVERSA);
     botao("Aceitar e continuar").click();
@@ -412,7 +429,9 @@ describe("janela no DOM", () => {
 
     const nome = document.querySelector('input[name="nome"]') as HTMLInputElement;
     expect(nome.getAttribute("aria-invalid")).toBe("true");
-    expect(document.querySelector('input[name="telefone"]')!.hasAttribute("aria-invalid")).toBe(false);
+    expect(document.querySelector('input[name="telefone"]')!.hasAttribute("aria-invalid")).toBe(
+      false,
+    );
 
     nome.value = "Maria";
     enviarColeta();
@@ -436,7 +455,8 @@ describe("janela no DOM", () => {
     botao("Aceitar e continuar").click();
     await esperarTudo();
     (document.querySelector('input[name="nome"]') as HTMLInputElement).value = "Ana";
-    (document.querySelector('input[name="telefone"]') as HTMLInputElement).value = "+55 11 99999-9999";
+    (document.querySelector('input[name="telefone"]') as HTMLInputElement).value =
+      "+55 11 99999-9999";
     enviarColeta();
     await esperarTudo();
 
@@ -530,7 +550,9 @@ describe("janela no DOM", () => {
     const r = roteador({
       mensagens: (corpo, n) =>
         n === 1
-          ? json(201, { data: { mensagem_id: corpo.mensagem_id, status: "queued", token_novo: "T2" } })
+          ? json(201, {
+              data: { mensagem_id: corpo.mensagem_id, status: "queued", token_novo: "T2" },
+            })
           : json(201, { data: { mensagem_id: corpo.mensagem_id, status: "queued" } }),
     });
     const { armazenamento } = await abrirJanela(r.fn, SOMENTE_CONVERSA);
@@ -565,7 +587,10 @@ describe("janela no DOM", () => {
   });
 
   it("401 no fluxo apaga o token guardado, mostra Chat indisponível e não reconecta", async () => {
-    const r = roteador({ eventos: () => Promise.resolve(json(401, { error: { code: "unauthenticated", message: "x" } })) });
+    const r = roteador({
+      eventos: () =>
+        Promise.resolve(json(401, { error: { code: "unauthenticated", message: "x" } })),
+    });
     const { armazenamento, agendados } = await abrirJanela(r.fn, SOMENTE_CONVERSA);
     botao("Aceitar e continuar").click();
     await esperarTudo();
@@ -580,7 +605,9 @@ describe("janela no DOM", () => {
     const r = roteador({
       eventos: () => {
         chamadas += 1;
-        return Promise.resolve(json(429, { error: { code: "rate_limited", message: "x" } }, { "Retry-After": "7" }));
+        return Promise.resolve(
+          json(429, { error: { code: "rate_limited", message: "x" } }, { "Retry-After": "7" }),
+        );
       },
     });
     const { agendados } = await abrirJanela(r.fn, SOMENTE_CONVERSA);
@@ -598,7 +625,9 @@ describe("janela no DOM", () => {
     const r = roteador({
       sessao: () => {
         chamadas += 1;
-        return Promise.resolve(json(429, { error: { code: "rate_limited", message: "x" } }, { "Retry-After": "3" }));
+        return Promise.resolve(
+          json(429, { error: { code: "rate_limited", message: "x" } }, { "Retry-After": "3" }),
+        );
       },
     });
     const { agendados } = await abrirJanela(r.fn);
@@ -663,10 +692,16 @@ describe("janela no DOM", () => {
   });
 
   it("o JS omite o link quando a política não é http(s), mesmo com o HTML trazendo link", async () => {
-    await abrirJanela(roteador().fn, CONFIG_PADRAO, {}, JSON.stringify({
-      ...CONFIG_PADRAO,
-      controlador: { razaoSocial: "Loja", politicaUrl: "javascript:alert(1)" },
-    }), CONFIG_PADRAO);
+    await abrirJanela(
+      roteador().fn,
+      CONFIG_PADRAO,
+      {},
+      JSON.stringify({
+        ...CONFIG_PADRAO,
+        controlador: { razaoSocial: "Loja", politicaUrl: "javascript:alert(1)" },
+      }),
+      CONFIG_PADRAO,
+    );
     expect(document.querySelector(".aviso a")).toBeNull();
     expect(document.querySelector('a[href^="javascript"]')).toBeNull();
   });
@@ -706,14 +741,21 @@ describe("janela no DOM", () => {
     const campo = document.getElementById("webchat-texto") as HTMLTextAreaElement;
     campo.value = "linha um";
     const naoCancelado = campo.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true, cancelable: true }),
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
     );
     await esperarTudo();
     expect(corposDeMensagens(r.chamadas)).toHaveLength(0);
     expect(campo.value).toBe("linha um");
     expect(naoCancelado).toBe(true);
 
-    campo.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    campo.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
     await esperarTudo();
     expect(corposDeMensagens(r.chamadas)).toHaveLength(1);
   });
@@ -725,7 +767,9 @@ describe("janela no DOM", () => {
     await esperarTudo();
     const campo = document.getElementById("webchat-texto") as HTMLTextAreaElement;
     campo.value = "ni";
-    campo.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }));
+    campo.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }),
+    );
     await esperarTudo();
     expect(corposDeMensagens(r.chamadas)).toHaveLength(0);
   });
@@ -768,9 +812,13 @@ describe("janela no DOM", () => {
 
   it("a flag não é gravada após 5xx nem após 422", async () => {
     const armazenamento = memoria();
-    await abrirJanela(roteador({
-      mensagens: () => json(500, { error: { code: "internal_error", message: "x" } }),
-    }).fn, SOMENTE_CONVERSA, { armazenamento });
+    await abrirJanela(
+      roteador({
+        mensagens: () => json(500, { error: { code: "internal_error", message: "x" } }),
+      }).fn,
+      SOMENTE_CONVERSA,
+      { armazenamento },
+    );
     botao("Aceitar e continuar").click();
     await esperarTudo();
     digitarEEnviar("Oi");
@@ -782,9 +830,13 @@ describe("janela no DOM", () => {
     const armazenamento = memoria();
     armazenamento.mapa.set("webchat:wck_teste:iniciada", "1");
     armazenamento.mapa.set("webchat:wck_teste", "T0");
-    await abrirJanela(roteador({
-      mensagens: () => json(401, { error: { code: "unauthenticated", message: "x" } }),
-    }).fn, CONFIG_PADRAO, { armazenamento });
+    await abrirJanela(
+      roteador({
+        mensagens: () => json(401, { error: { code: "unauthenticated", message: "x" } }),
+      }).fn,
+      CONFIG_PADRAO,
+      { armazenamento },
+    );
     digitarEEnviar("Oi");
     await esperarTudo();
     expect(armazenamento.mapa.has("webchat:wck_teste")).toBe(false);
@@ -844,8 +896,20 @@ describe("janela no DOM", () => {
       roteador().fn,
       CONFIG_PADRAO,
       {},
-      JSON.stringify({ ...CONFIG_PADRAO, autoAbrirSegundos: "trinta", som: "sim", avatar: null, respostasRapidas: null }),
-      { ...CONFIG_PADRAO, autoAbrirSegundos: "trinta", som: "sim", avatar: null, respostasRapidas: null },
+      JSON.stringify({
+        ...CONFIG_PADRAO,
+        autoAbrirSegundos: "trinta",
+        som: "sim",
+        avatar: null,
+        respostasRapidas: null,
+      }),
+      {
+        ...CONFIG_PADRAO,
+        autoAbrirSegundos: "trinta",
+        som: "sim",
+        avatar: null,
+        respostasRapidas: null,
+      },
     );
     const chamadas = pai.postMessage.mock.calls.map((c) => c[0]);
     const ajustes = chamadas.find((c) => c.tipo === "ajustes");
@@ -992,7 +1056,9 @@ describe("janela no DOM", () => {
 
   it("atendimento fechado sem aviso mostra o texto padrão com a hora de volta no relógio do aparelho", async () => {
     const abreEm = "2026-11-25T11:00:00.000Z";
-    await chegarAConversa(sessaoComAtendimento({ estado: "fechado", abre_em: abreEm, aviso: null }));
+    await chegarAConversa(
+      sessaoComAtendimento({ estado: "fechado", abre_em: abreEm, aviso: null }),
+    );
     const d = new Date(abreEm);
     const dois = (n: number) => String(n).padStart(2, "0");
     const esperado =
@@ -1021,7 +1087,9 @@ describe("janela no DOM", () => {
   });
 
   it("sem agente: a linha de recebido só aparece depois do primeiro envio aceito, e uma vez só", async () => {
-    await chegarAConversa(sessaoComAtendimento({ estado: "sem_agente", abre_em: null, aviso: null }));
+    await chegarAConversa(
+      sessaoComAtendimento({ estado: "sem_agente", abre_em: null, aviso: null }),
+    );
     expect(linhasComTexto(RECEBIDA)).toHaveLength(0);
 
     digitarEEnviar("Oi");
@@ -1112,7 +1180,11 @@ describe("janela no DOM", () => {
   });
 
   it("contexto só com utm leva contexto só com utm, sem href nem referrer", async () => {
-    const r = await chegarAConversaComContexto({ href: "", referrer: "", utm: { utm_campaign: "natal" } });
+    const r = await chegarAConversaComContexto({
+      href: "",
+      referrer: "",
+      utm: { utm_campaign: "natal" },
+    });
     digitarEEnviar("Oi");
     await esperarTudo();
 
@@ -1220,11 +1292,13 @@ describe("verificação humana e teto diário na janela", () => {
   }
 
   it("403 abre o desafio e reenvia a MESMA mensagem com o token, ainda com o aceite", async () => {
-    comTurnstile((_el: unknown, o: { sitekey: string; action: string; callback: (t: string) => void }) => {
-      expect(o.sitekey).toBe("0xchave");
-      expect(o.action).toBe("webchat");
-      o.callback("TOKEN");
-    });
+    comTurnstile(
+      (_el: unknown, o: { sitekey: string; action: string; callback: (t: string) => void }) => {
+        expect(o.sitekey).toBe("0xchave");
+        expect(o.action).toBe("webchat");
+        o.callback("TOKEN");
+      },
+    );
     const { fn, chamadas } = roteador({
       mensagens: (corpo, n) =>
         n === 1
@@ -1244,7 +1318,9 @@ describe("verificação humana e teto diário na janela", () => {
 
   it("desafio que o servidor recusa não vira laço: marca como não enviada", async () => {
     comTurnstile((_el: unknown, o: { callback: (t: string) => void }) => o.callback("RUIM"));
-    const { fn, chamadas } = roteador({ mensagens: () => recusa(403, "human_verification_required") });
+    const { fn, chamadas } = roteador({
+      mensagens: () => recusa(403, "human_verification_required"),
+    });
     await enviarPrimeira(fn);
     expect(corposDeMensagens(chamadas)).toHaveLength(2);
     expect(temTexto("não enviada")).toBe(true);
@@ -1252,7 +1328,9 @@ describe("verificação humana e teto diário na janela", () => {
 
   it("falha do desafio devolve o controle ao visitante", async () => {
     comTurnstile((_el: unknown, o: { "error-callback": () => void }) => o["error-callback"]());
-    const { fn, chamadas } = roteador({ mensagens: () => recusa(403, "human_verification_required") });
+    const { fn, chamadas } = roteador({
+      mensagens: () => recusa(403, "human_verification_required"),
+    });
     await enviarPrimeira(fn);
     expect(corposDeMensagens(chamadas)).toHaveLength(1);
     expect(temTexto("Não consegui confirmar a verificação")).toBe(true);
@@ -1287,12 +1365,23 @@ describe("escreverComLinks", () => {
   it("tira a pontuação da frase e guarda o parêntese que é da URL", () => {
     expect(escrever("(veja https://a.com/x)").links).toEqual(["https://a.com/x"]);
     expect(escrever("https://a.com/x_(y)?").links).toEqual(["https://a.com/x_(y)"]);
-    expect(escrever("*https://a.com/pagar?id=1&v=2*").links).toEqual(["https://a.com/pagar?id=1&v=2"]);
-    expect(escrever("https://a.com e http://b.com/c!").links).toEqual(["https://a.com", "http://b.com/c"]);
+    expect(escrever("*https://a.com/pagar?id=1&v=2*").links).toEqual([
+      "https://a.com/pagar?id=1&v=2",
+    ]);
+    expect(escrever("https://a.com e http://b.com/c!").links).toEqual([
+      "https://a.com",
+      "http://b.com/c",
+    ]);
   });
 
   it("javascript:, data: e marcação seguem sendo texto", () => {
-    for (const texto of ["javascript:alert(1)", "data:text/html,x", "<b>oi</b>", "https://", "https:///x"]) {
+    for (const texto of [
+      "javascript:alert(1)",
+      "data:text/html,x",
+      "<b>oi</b>",
+      "https://",
+      "https:///x",
+    ]) {
       const { p, links } = escrever(texto);
       expect(links).toEqual([]);
       expect(p.children).toHaveLength(0);
@@ -1354,7 +1443,10 @@ describe("histórico, várias abas e digitando", () => {
 
   it("quem volta vê a conversa que já houve, uma vez só, e a resposta nova embaixo", async () => {
     // O stream repete a r1 (entregue há pouco) e traz a r2.
-    const r = roteador({ historico: historico(LISTA()) }, [evento("r1", "Claro! Qual o tamanho?"), evento("r2", "Ainda aí?")]);
+    const r = roteador({ historico: historico(LISTA()) }, [
+      evento("r1", "Claro! Qual o tamanho?"),
+      evento("r2", "Ainda aí?"),
+    ]);
     const { pai } = await abrirJanela(r.fn, SOMENTE_CONVERSA, { armazenamento: quemVolta() });
     await esperarTudo();
 
@@ -1379,9 +1471,14 @@ describe("histórico, várias abas e digitando", () => {
     const AVISO = "Recebemos sua mensagem. Nossa equipe responde por aqui.";
     const sessao = () =>
       Promise.resolve(
-        json(200, { data: { token: "T1", atendimento: { estado: "sem_agente", abre_em: null, aviso: null } } }),
+        json(200, {
+          data: { token: "T1", atendimento: { estado: "sem_agente", abre_em: null, aviso: null } },
+        }),
       );
-    for (const [lista, mostra] of [[LISTA(), false], [LISTA().slice(0, 1), true]] as const) {
+    for (const [lista, mostra] of [
+      [LISTA(), false],
+      [LISTA().slice(0, 1), true],
+    ] as const) {
       document.body.textContent = "";
       const r = roteador({ sessao, historico: historico([...lista]) });
       await abrirJanela(r.fn, SOMENTE_CONVERSA, { armazenamento: quemVolta() });
@@ -1409,7 +1506,9 @@ describe("histórico, várias abas e digitando", () => {
 
   it("mensagem de outro dia mostra a data", async () => {
     const em = new Date(2020, 0, 5, 9, 7).toISOString();
-    const r = roteador({ historico: historico([{ id: "a", autor: "atendente", texto: "antiga", em }]) });
+    const r = roteador({
+      historico: historico([{ id: "a", autor: "atendente", texto: "antiga", em }]),
+    });
     await abrirJanela(r.fn, SOMENTE_CONVERSA, { armazenamento: quemVolta() });
     await esperarTudo();
     expect(document.querySelector(".msg-hora")!.textContent).toBe("05/01 09:07");
@@ -1461,7 +1560,8 @@ describe("histórico, várias abas e digitando", () => {
       agora: () => relogio,
     });
     await esperarTudo();
-    const leituras = () => r.chamadas.filter((c) => c.init.method === "GET" && c.url.endsWith("/mensagens")).length;
+    const leituras = () =>
+      r.chamadas.filter((c) => c.init.method === "GET" && c.url.endsWith("/mensagens")).length;
     expect(leituras()).toBe(1);
 
     relogio += 61_000;
