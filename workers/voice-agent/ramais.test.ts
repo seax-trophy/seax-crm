@@ -154,4 +154,32 @@ describe("quem atende o ramal", () => {
     expect(gruposDaEquipe).not.toHaveBeenCalled();
     expect(ari.setChannelVariable).toHaveBeenCalledWith("canal", "RAMAL_FILA", ID);
   });
+
+  it("na triagem, a pessoa que não atende devolve a ligação à IA, uma vez só", async () => {
+    ari.listarEndpoints.mockResolvedValue([{ nome: `web-${ID}`, noAr: true }]);
+    const linha = { id: "c1", organization_id: "org-a", contact_id: null, asterisk_channel_id: "uuid-1" };
+    const responde = (metadata: Record<string, unknown>) => {
+      const { admin } = banco({ ...linha, metadata });
+      const from = admin.from.bind(admin);
+      // A leitura devolve a linha; a escrita da marca devolve uma lista, como o PostgREST.
+      const update = vi.fn(() => {
+        const q: Record<string, unknown> = {};
+        q.eq = () => q;
+        q.select = async () => ({ data: [linha], error: null });
+        return q;
+      });
+      return { admin: { from: (t: string) => ({ ...(from(t) as object), update }) } as unknown as SupabaseClient, update };
+    };
+    const primeira = responde({ ramal_id: ID, triagem: true });
+    await depoisDaIa(primeira.admin, { id: "canal" });
+    expect(primeira.update).toHaveBeenCalledWith({ metadata: { ramal_id: ID, triagem: true, volta_para_ia: true } });
+    expect(ari.setChannelVariable).toHaveBeenCalledWith("canal", "RAMAL_FILA", ID);
+    expect(ari.setChannelVariable).toHaveBeenCalledWith("canal", "RAMAL_SEGUNDOS", "15");
+    expect(ari.setChannelVariable).toHaveBeenCalledWith("canal", "AUDIOSOCKET_UUID", "uuid-1");
+
+    ari.continueDialplan.mockClear();
+    await depoisDaIa(responde({ ramal_id: ID, triagem: true, volta_para_ia: true }).admin, { id: "canal" });
+    expect(ari.continueDialplan).not.toHaveBeenCalled();
+    expect(ari.hangupChannel).toHaveBeenCalledWith("canal", "normal");
+  });
 });

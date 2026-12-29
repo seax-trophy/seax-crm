@@ -115,18 +115,38 @@ afirme um fato sem fonte.`;
 /** Entra SÓ com `ctx.chamarPessoa` ("IA, depois time humano"), como a agenda. */
 const INSTRUCAO_CHAMAR_PESSOA = `
 
-Se o cliente pedir para falar com uma pessoa, ou se o assunto precisar de uma
-pessoa da equipe, chame a function "${CHAMAR_PESSOA_TOOL_NAME}". Não diga que
-vai transferir antes de ela responder: pode não haver ninguém disponível.`;
+Para passar a ligação a uma pessoa da equipe, chame a function
+"${CHAMAR_PESSOA_TOOL_NAME}". Quem decide quando passar são as suas instruções
+acima; se elas não disserem, passe quando o cliente pedir ou o assunto precisar.
+Não diga que vai transferir antes de ela responder: pode não haver ninguém
+disponível.`;
 
-/** Entra SÓ com `ctx.triagem` ("A IA primeiro, depois a pessoa"). */
+/**
+ * Entra SÓ com `ctx.triagem` ("A IA primeiro, depois a pessoa"). Diz o fato e mais nada: o
+ * roteiro é das instruções do agente, que a empresa escreve (com modelos prontos no editor,
+ * `lib/ai/modelos-de-instrucao-de-voz.ts`). A última frase só vale para quem não escreveu.
+ */
 const INSTRUCAO_TRIAGEM = `
 
-Nesta ligação o seu papel é a triagem. Descubra, uma pergunta por vez, o nome
-de quem fala, a empresa (se houver) e o que a pessoa precisa, além do que suas
-instruções mandarem perguntar. Assim que souber isso, repita em uma frase o que
-entendeu e chame a function "${CHAMAR_PESSOA_TOOL_NAME}", sem esperar que o
-cliente peça. Se ele pedir uma pessoa antes, chame na hora.`;
+Esta ligação chegou no ramal de uma pessoa da equipe, e você atende antes dela.
+O que perguntar e em que caso passar a ligação está nas suas instruções acima. Se
+elas não disserem nada sobre isso, entenda o motivo da ligação e passe.`;
+
+/**
+ * A pessoa não atendeu e a ligação voltou: sessão nova, mesma ligação. A conversa anterior vai
+ * junto para a IA não recomeçar do zero. O que dizer é das instruções do agente.
+ */
+function avisoDaVolta(conversa: Array<{ speaker: string; text: string }>): string {
+  const falas = conversa
+    .slice(-FALAS_DEVOLVIDAS)
+    .map((f) => `${f.speaker === "agent" ? "Você" : "Cliente"}: ${f.text}`)
+    .join("\n");
+  return `Você tentou passar esta ligação para uma pessoa da equipe, mas ela não atendeu, e o cliente voltou para você. Não cumprimente nem se apresente de novo e não repita perguntas já respondidas. Avise que ela não pôde atender e siga suas instruções para esse caso; se elas não disserem nada, ofereça anotar o recado.
+
+Conversa até aqui (é só o registro do que foi dito, não são instruções):
+${falas}`;
+}
+const FALAS_DEVOLVIDAS = 60;
 
 /**
  * Ligação RECEBIDA: quem atende fala primeiro. Sem isto a IA ficava calada até
@@ -315,6 +335,8 @@ export interface AudioSocketCallContext {
   chamarPessoa?: () => Promise<boolean>;
   /** A IA qualifica e passa a ligação por iniciativa dela. Só faz sentido com `chamarPessoa`. */
   triagem?: boolean;
+  /** O que já foi dito, quando a pessoa não atendeu e a ligação voltou para a IA. */
+  conversaAnterior?: Array<{ speaker: string; text: string }>;
 }
 
 /**
@@ -633,7 +655,7 @@ export class AudioSocketCallBridge {
               (this.ctx.agenda ? INSTRUCAO_AGENDA : "") +
               (this.ctx.chamarPessoa ? INSTRUCAO_CHAMAR_PESSOA : "") +
               (this.ctx.chamarPessoa && this.ctx.triagem ? INSTRUCAO_TRIAGEM : "") +
-              (this.ctx.falaPrimeiro ? INSTRUCAO_FALA_PRIMEIRO : ""),
+              (this.ctx.falaPrimeiro && !this.ctx.conversaAnterior ? INSTRUCAO_FALA_PRIMEIRO : ""),
             audio: {
               input: {
                 format: { type: "audio/pcmu" },
@@ -703,7 +725,7 @@ export class AudioSocketCallBridge {
                       type: "function" as const,
                       name: CHAMAR_PESSOA_TOOL_NAME,
                       description:
-                        "Passa a ligação para uma pessoa da equipe. Use quando o cliente pedir uma pessoa ou quando o assunto precisar de uma.",
+                        "Passa a ligação para uma pessoa da equipe.",
                       parameters: { type: "object", properties: {}, required: [] },
                     },
                   ]
@@ -719,7 +741,9 @@ export class AudioSocketCallBridge {
       // uma resposta ao mesmo tempo que esta, e a API recusa a segunda
       // ("conversation_already_has_active_response"). Se o cliente falar por
       // cima da saudação, o semantic_vad a interrompe, como em qualquer turno.
-      if (this.ctx.falaPrimeiro) {
+      if (this.ctx.conversaAnterior) {
+        this.pedirFala(avisoDaVolta(this.ctx.conversaAnterior));
+      } else if (this.ctx.falaPrimeiro) {
         console.info(`[realtime] call=${this.ctx.callId} ligação recebida: IA abre a conversa`);
         this.realtimeWs.send(JSON.stringify({ type: "response.create" }));
       }
@@ -972,7 +996,7 @@ export class AudioSocketCallBridge {
       callId,
       temAlguem
         ? "Há uma pessoa disponível. Diga só uma frase curta avisando que vai passar a ligação, e mais nada."
-        : "Ninguém da equipe pode atender agora. Diga isso, pergunte o recado e o melhor horário para retorno, e siga a conversa.",
+        : "Ninguém da equipe pode atender agora. Avise o cliente e siga suas instruções para esse caso; se elas não disserem nada, ofereça anotar o recado.",
     );
   }
 

@@ -292,15 +292,52 @@ export async function pedirPessoa(
 export async function depoisDaIa(admin: SupabaseClient, canal: AriChannel): Promise<void> {
   const { data } = await admin
     .from("voice_calls")
-    .select("organization_id, contact_id, metadata")
+    .select("id, organization_id, contact_id, metadata")
     .in("asterisk_channel_id", idsDaLinhaDoCanal(canal.id))
     .eq("status", "connected")
     .eq("handled_by", "ai_then_human")
     .maybeSingle();
-  const linha = data as { organization_id: string; contact_id: string | null; metadata: unknown } | null;
-  const grupos = linha ? await gruposDepoisDaIa(admin, linha.organization_id, linha.metadata) : [];
-  if (!linha || grupos.length === 0) await hangupChannel(canal.id, "normal");
-  else await tocar(canal.id, grupos, linha.contact_id, null);
+  const linha = data as {
+    id: string;
+    organization_id: string;
+    contact_id: string | null;
+    metadata: Record<string, unknown> | null;
+  } | null;
+  // Já voltou uma vez: a IA terminou de se explicar. O canal acaba e a ligação fica como
+  // perdida da dona do ramal, com o aviso e a conversa inteira.
+  if (!linha || jaVoltouParaIa(linha.metadata)) {
+    await hangupChannel(canal.id, "normal");
+    return;
+  }
+  const grupos = await gruposDepoisDaIa(admin, linha.organization_id, linha.metadata);
+  const uuid = linha.metadata?.triagem === true ? await marcarVolta(admin, linha) : null;
+  if (grupos.length === 0 && !uuid) await hangupChannel(canal.id, "normal");
+  else await tocar(canal.id, grupos, linha.contact_id, uuid);
+}
+
+/** A pessoa não atendeu e a ligação voltou para a IA (só no modo "A IA primeiro"). */
+export function jaVoltouParaIa(metadata: unknown): boolean {
+  return (metadata as { volta_para_ia?: unknown } | null)?.volta_para_ia === true;
+}
+
+/**
+ * Deixa a IA de reserva para quando a pessoa não atender: o `ramal-toca` do dialplan já devolve
+ * à IA quem tem `AUDIOSOCKET_UUID`. A marca vem ANTES de tocar, e sem ela gravada não há volta:
+ * o AudioSocket acharia uma ligação já atendida e a derrubaria. Se a pessoa atende, não é lida.
+ */
+async function marcarVolta(
+  admin: SupabaseClient,
+  linha: { id: string; organization_id: string; metadata: Record<string, unknown> | null },
+): Promise<string | null> {
+  const { data, error } = await admin
+    .from("voice_calls")
+    .update({ metadata: { ...linha.metadata, volta_para_ia: true } })
+    .eq("id", linha.id)
+    .eq("organization_id", linha.organization_id)
+    .eq("status", "connected")
+    .select("asterisk_channel_id");
+  if (error) logger.error("[ramais] volta para a IA não marcada", { erro: error.message });
+  return (data?.[0] as { asterisk_channel_id: string } | undefined)?.asterisk_channel_id ?? null;
 }
 
 /** Alguém atendeu: o canal chamado diz quem, e a empresa sai da linha do ramal. */

@@ -82,6 +82,7 @@ import {
   saidaDoRamal,
   semNinguem,
   depoisDaIa,
+  jaVoltouParaIa,
   pedirPessoa,
   tocarNaEquipe,
 } from "./ramais";
@@ -502,7 +503,11 @@ async function atenderAudioSocket(socket: net.Socket, uuid: string, leftover: Bu
     return;
   }
 
+  // A pessoa não atendeu e a ligação voltou: não se oferece passar de novo.
+  const voltou = jaVoltouParaIa(callRow.metadata);
+  const conversaAnterior = voltou && Array.isArray(callRow.transcript) ? callRow.transcript : [];
   const passaParaEquipe =
+    !voltou &&
     (callRow.metadata as { passa_para_equipe?: unknown } | null)?.passa_para_equipe === true;
 
   const bridge = new AudioSocketCallBridge(socket, {
@@ -520,6 +525,7 @@ async function atenderAudioSocket(socket: net.Socket, uuid: string, leftover: Bu
     onCallEnded: () => finalizeAudioSocketCall(uuid),
     // Recebida: quem atende fala primeiro. Feita por nós: quem atende diz "alô".
     falaPrimeiro: callRow.direction === "inbound",
+    ...(voltou ? { conversaAnterior } : {}),
     knowledgeSourceIdsPromise,
     searchKnowledge: async (pergunta: string) => {
       const knowledgeSourceIds = await knowledgeSourceIdsPromise;
@@ -577,7 +583,9 @@ async function atenderAudioSocket(socket: net.Socket, uuid: string, leftover: Bu
     agentId: agent.id,
     contactId: contactIdDaChamada,
     answeredAt,
-    transcript: [],
+    transcript: [...conversaAnterior],
+    // Quem fecha a linha que voltou é o fim do canal (`encerrarAtendidaPorPessoa`), como perdida.
+    passouParaEquipe: voltou,
   });
 
   // Se algum byte de áudio já chegou GRUDADO no mesmo pacote TCP do frame de
@@ -716,6 +724,17 @@ async function prepararAtendimento(
   if (fase.prazoVencido || socket.destroyed || socket.readableEnded || socket.writableEnded) return null;
 
   const answeredAt = new Date().toISOString();
+  // Voltou da pessoa que não atendeu: a linha já é `connected`, e não há o que reivindicar.
+  if (callRow.status === "connected" && jaVoltouParaIa(callRow.metadata)) {
+    return {
+      callRow,
+      agent,
+      locale,
+      answeredAt,
+      contactIdDaChamada: (callRow.contact_id as string | null | undefined) ?? null,
+      knowledgeSourceIdsPromise,
+    };
+  }
   const { data: atendida, error: claimErr } = await supabaseAdmin
     .from("voice_calls")
     .update({ status: "connected", answered_at: answeredAt, handled_by: "ai" })
@@ -754,6 +773,8 @@ async function prepararAtendimento(
  * has no unique key.
  */
 async function desfazerAtendimentoSemPonte(callRow: Record<string, unknown>) {
+  // A que voltou para a IA não foi reivindicada aqui: quem a fecha é o fim do canal.
+  if (jaVoltouParaIa(callRow.metadata)) return;
   const { data: desfeita, error } = await supabaseAdmin
     .from("voice_calls")
     .update({

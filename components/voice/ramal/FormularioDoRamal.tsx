@@ -58,7 +58,7 @@ const ROTULO: Record<QuemAtende, { nome: string; explica: string }> = {
   },
   ia_depois_pessoa: {
     nome: "A IA primeiro, depois a pessoa",
-    explica: "A IA atende, descobre quem é e o que precisa, e passa a ligação para a pessoa. Com o CRM dela fechado, a IA pega o recado, que fica na transcrição. Se ela não atender em 20 segundos, a ligação termina.",
+    explica: "A IA atende, faz a triagem e passa a ligação para a pessoa. Se ela não atender em 15 segundos ou estiver com o CRM fechado, a IA continua com o cliente. A conversa fica na transcrição.",
   },
   ia: {
     nome: "Só a IA",
@@ -189,6 +189,9 @@ export function FormularioDoRamal({
             ))}
             {agenteSumiu ? <option value={agente}>{t("Agente desligado (atende o padrão)")}</option> : null}
           </NativeSelect>
+          <p className="text-xs text-muted-foreground">
+            {t("O que a IA fala e pergunta está nas instruções do agente de voz. No editor dele, na aba “Modelo”, há textos prontos para começar.")}
+          </p>
           {agentes?.length === 0 ? (
             <p role="alert" className="text-xs text-destructive">
               {t("A empresa não tem agente de voz ativo. Sem um, a IA não atende.")}

@@ -56,12 +56,13 @@ Para outro endereço, `VOIP_RAMAL_WS_URL=wss://...` no app.
 |---|---|
 | Só a pessoa | Toca no CRM dela. Com o CRM fechado o ramal sai do PABX, que segue a regra dele |
 | A pessoa primeiro, depois a IA | Toca 15 s; sem resposta, recusa ou CRM fechado, a IA assume |
-| A IA primeiro, depois a pessoa | Triagem: a IA pergunta quem é e o que precisa, e passa a ligação. Sem a pessoa no CRM, pega o recado (fica na transcrição). Se ela não atende em 20 s, a ligação termina |
+| A IA primeiro, depois a pessoa | Triagem: a IA pergunta o que as instruções do agente mandam e passa a ligação. Se a pessoa não atende em 15 s ou está sem o CRM aberto, a IA continua com o cliente; a ligação fica como perdida, com a conversa na transcrição |
 | Só a IA | A IA atende do começo ao fim e não passa a ligação |
 
 Com a IA em qualquer posição, o ramal fica registrado no PABX o tempo todo. Em "Só a pessoa", ele entra
 quando ela abre o CRM e sai cerca de 30 segundos depois que ela fecha (até 2 minutos a mais se o
-computador perder a rede). As perguntas da triagem vêm das instruções do agente de voz.
+computador perder a rede). As perguntas da triagem, quando passar e o que
+dizer se ninguém atende vêm das instruções do agente de voz; o editor dele traz modelos prontos.
 
 A IA usa o agente de voz escolhido no ramal, ou o padrão da empresa. Quem já trata a falta de resposta
 no PABX (desvio, caixa postal) precisa de um tempo maior que 15 s lá, senão ele tira a ligação antes.
