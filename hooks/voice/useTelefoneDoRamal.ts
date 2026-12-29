@@ -34,6 +34,8 @@ export interface LigacaoDoRamal {
 export type ErroDoTelefone = "microfone" | "nao_completou" | "numero_invalido" | null;
 
 const AUDIO = { mediaConstraints: { audio: true, video: false } };
+/** Esperas entre as tentativas de voltar; a última se repete. */
+const VOLTAR_EM_MS = [2_000, 5_000, 10_000, 20_000];
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const CANAL_ENTRE_ABAS = "crm-telefone-do-ramal";
 
@@ -62,7 +64,23 @@ export function useTelefoneDoRamal(ligado: boolean, audioRef: RefObject<HTMLAudi
     if (!usuario || !senha) return;
     let vivo = true;
     let ua: UA | null = null;
+    let voltar: ReturnType<typeof setTimeout> | undefined;
+    let tentativas = 0;
     const sair = () => ua?.stop();
+    // Ramal recém-salvo ainda não existe no Asterisk, e a primeira tentativa é recusada. O
+    // JsSIP só tenta de novo quando a conexão cai; a recusa, quem repete é aqui. A senha é a
+    // do nosso Asterisk, então insistir não bloqueia ninguém no PABX.
+    const foraDoAr = () => {
+      if (!vivo) return;
+      setConexao("fora_do_ar");
+      clearTimeout(voltar);
+      const espera = VOLTAR_EM_MS[Math.min(tentativas, VOLTAR_EM_MS.length - 1)];
+      tentativas += 1;
+      voltar = setTimeout(() => {
+        if (!vivo || !ua) return;
+        if (ua.isConnected() && !ua.isRegistered()) ua.register();
+      }, espera);
+    };
 
     // A mesma pessoa com duas abas: recusar numa cala as outras.
     const abas = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CANAL_ENTRE_ABAS);
@@ -126,9 +144,14 @@ export function useTelefoneDoRamal(ligado: boolean, audioRef: RefObject<HTMLAudi
           user_agent: "CRM",
         });
         uaRef.current = ua;
-        ua.on("registered", () => vivo && setConexao("pronto"));
-        ua.on("unregistered", () => vivo && setConexao("fora_do_ar"));
-        ua.on("registrationFailed", () => vivo && setConexao("fora_do_ar"));
+        ua.on("registered", () => {
+          if (!vivo) return;
+          clearTimeout(voltar);
+          tentativas = 0;
+          setConexao("pronto");
+        });
+        ua.on("unregistered", foraDoAr);
+        ua.on("registrationFailed", foraDoAr);
         ua.on("disconnected", () => vivo && setConexao("fora_do_ar"));
         ua.on("newRTCSession", (evento: unknown) => {
           const { session, request, originator } = evento as {
@@ -156,6 +179,7 @@ export function useTelefoneDoRamal(ligado: boolean, audioRef: RefObject<HTMLAudi
 
     return () => {
       vivo = false;
+      clearTimeout(voltar);
       window.removeEventListener("pagehide", sair);
       abas?.close();
       abasRef.current = null;

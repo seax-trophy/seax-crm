@@ -5,7 +5,7 @@
  * Asterisk, servida pelo mesmo HTTP interno da ARI (`/rawman`, asterisk/manager.conf).
  * A credencial vai no corpo, nunca na URL.
  */
-import { ramalDoEndpoint } from "./objetos";
+import { endpointDoPabx, ramalDoEndpoint } from "./objetos";
 
 export type SituacaoDoRegistro = "conectado" | "recusado" | "sem_resposta";
 
@@ -35,7 +35,9 @@ export function lerRegistros(texto: string): Map<string, SituacaoDoRegistro> {
   return saida;
 }
 
-export async function situacaoDosRegistros(): Promise<Map<string, SituacaoDoRegistro>> {
+type Acao = (corpo: Record<string, string>) => Promise<string>;
+
+async function comGerencia<T>(usar: (acao: Acao) => Promise<T>): Promise<T> {
   const url = `${process.env.ARI_URL}/rawman`;
   const enviar = (corpo: Record<string, string>, cookie?: string) =>
     fetch(url, {
@@ -54,8 +56,34 @@ export async function situacaoDosRegistros(): Promise<Map<string, SituacaoDoRegi
     throw new Error("a gerência do Asterisk recusou a entrada (asterisk/manager.conf)");
   }
   try {
-    return lerRegistros(await (await enviar({ action: "PJSIPShowRegistrationsOutbound" }, cookie)).text());
+    return await usar(async (corpo) => (await enviar(corpo, cookie)).text());
   } finally {
     await enviar({ action: "Logoff" }, cookie).catch(() => undefined);
   }
+}
+
+const listar = async (acao: Acao) => lerRegistros(await acao({ action: "PJSIPShowRegistrationsOutbound" }));
+
+export function situacaoDosRegistros(): Promise<Map<string, SituacaoDoRegistro>> {
+  return comGerencia(listar);
+}
+
+const ESPERA_DA_SAIDA_MS = 2_000;
+
+/**
+ * Tira os ramais do PABX e espera a confirmação dele. Tem de vir ANTES de apagar os objetos:
+ * o PABX pede a senha também para sair, e sem ela seguiria mandando ligações para cá até o
+ * registro vencer (5 minutos).
+ */
+export async function sairDoPabx(ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await comGerencia(async (acao) => {
+    for (const id of ids) await acao({ action: "PJSIPUnregister", Registration: endpointDoPabx(id) });
+    const prazo = Date.now() + ESPERA_DA_SAIDA_MS;
+    while (Date.now() < prazo) {
+      const agora = await listar(acao);
+      if (!ids.some((id) => agora.get(id) === "conectado")) return;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  });
 }

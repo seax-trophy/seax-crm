@@ -17,15 +17,15 @@
   "nodes": [
     { "id": "cadastro", "lane": "pessoa", "col": 1, "type": "frontend", "label": "Perfil › Meu ramal e Configurações › Trunk SIP › Ramais da equipe" },
     { "id": "rotas", "lane": "servidor", "col": 2, "type": "route", "label": "/api/v1/voip/ramal (a própria pessoa) e /api/v1/voip/ramais/[user_id] (admin) — cifra a senha, audita voip_ramal.*" },
-    { "id": "tabela", "lane": "banco", "col": 3, "type": "database", "label": "voip_ramais: um por pessoa e empresa, RLS, FK do par (user_id, organization_id); senha sem grant de leitura (migration 9829)" },
-    { "id": "sincronizar", "lane": "servidor", "col": 2, "type": "worker", "label": "voice-agent › lib/voip/ramais/sincronizar.ts — a cada 10 s cria, troca e apaga; senha recusada não é repetida" },
+    { "id": "tabela", "lane": "banco", "col": 3, "type": "database", "label": "voip_ramais: um por pessoa e empresa, RLS, FK do par (user_id, organization_id); senha sem grant de leitura (migration 9835)" },
+    { "id": "sincronizar", "lane": "servidor", "col": 2, "type": "worker", "label": "voice-agent › lib/voip/ramais/sincronizar.ts — a cada 10 s cria, troca e apaga; \"só a pessoa\" sai do PABX com o CRM fechado; senha recusada não é repetida" },
     { "id": "asterisk", "lane": "telefonia", "col": 4, "type": "service", "label": "Asterisk do CRM: ramal-<id> (lado PABX) e web-<id> (lado navegador), só na memória" },
     { "id": "pabx", "lane": "telefonia", "col": 4, "type": "external", "label": "PABX da empresa" },
     { "id": "telefone", "lane": "pessoa", "col": 1, "type": "frontend", "label": "Telefone no cabeçalho, aviso e painel da ligação (hooks/voice/useTelefoneDoRamal.ts)" },
     { "id": "sessao", "lane": "servidor", "col": 2, "type": "route", "label": "GET /api/v1/voip/ramal/sessao — credencial que só vale no nosso Asterisk" },
     { "id": "ligacoes", "lane": "servidor", "col": 2, "type": "worker", "label": "voice-agent › ramais.ts — registra, escolhe para quem toca, fecha a ligação" },
     { "id": "distribuicao", "lane": "servidor", "col": 2, "type": "service", "label": "Distribuição de atendimento: elegíveis e modo (lib/voip/ramais/fila-da-ligacao.ts)" },
-    { "id": "ia", "lane": "servidor", "col": 2, "type": "service", "label": "IA de voz: atende quem ninguém atendeu, ou atende antes e passa para a equipe (chamar_pessoa)" },
+    { "id": "ia", "lane": "servidor", "col": 2, "type": "service", "label": "IA de voz: atende quem ninguém atendeu, ou faz a triagem e passa para a pessoa (chamar_pessoa)" },
     { "id": "historico", "lane": "banco", "col": 3, "type": "database", "label": "voice_calls: dono, contato, duração e desfecho" }
   ],
   "edges": [
@@ -34,7 +34,7 @@
     { "id": "e3", "from": "tabela", "to": "sincronizar", "label": "o que deve existir agora" },
     { "id": "e4", "from": "sincronizar", "to": "asterisk", "label": "ARI, objetos dinâmicos" },
     { "id": "e5", "from": "asterisk", "to": "pabx", "label": "registro SIP do ramal" },
-    { "id": "e6", "from": "sincronizar", "to": "tabela", "label": "conectado, recusado ou sem resposta: a tela diz o que corrigir" },
+    { "id": "e6", "from": "sincronizar", "to": "tabela", "label": "conectado, recusado, sem resposta ou fora do CRM: a tela diz o que corrigir" },
     { "id": "e7", "from": "sessao", "to": "telefone", "label": "usuário e senha do navegador" },
     { "id": "e8", "from": "telefone", "to": "asterisk", "label": "WebSocket /ramal/ws e áudio WebRTC" },
     { "id": "e9", "from": "asterisk", "to": "ligacoes", "label": "StasisStart, Dial, ChannelDestroyed" },

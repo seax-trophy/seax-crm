@@ -119,6 +119,15 @@ Se o cliente pedir para falar com uma pessoa, ou se o assunto precisar de uma
 pessoa da equipe, chame a function "${CHAMAR_PESSOA_TOOL_NAME}". Não diga que
 vai transferir antes de ela responder: pode não haver ninguém disponível.`;
 
+/** Entra SÓ com `ctx.triagem` ("A IA primeiro, depois a pessoa"). */
+const INSTRUCAO_TRIAGEM = `
+
+Nesta ligação o seu papel é a triagem. Descubra, uma pergunta por vez, o nome
+de quem fala, a empresa (se houver) e o que a pessoa precisa, além do que suas
+instruções mandarem perguntar. Assim que souber isso, repita em uma frase o que
+entendeu e chame a function "${CHAMAR_PESSOA_TOOL_NAME}", sem esperar que o
+cliente peça. Se ele pedir uma pessoa antes, chame na hora.`;
+
 /**
  * Ligação RECEBIDA: quem atende fala primeiro. Sem isto a IA ficava calada até
  * ouvir voz — o semantic_vad só cria resposta quando detecta fala — e quem
@@ -304,6 +313,8 @@ export interface AudioSocketCallContext {
    * Ausente = a ferramenta não é declarada.
    */
   chamarPessoa?: () => Promise<boolean>;
+  /** A IA qualifica e passa a ligação por iniciativa dela. Só faz sentido com `chamarPessoa`. */
+  triagem?: boolean;
 }
 
 /**
@@ -437,6 +448,10 @@ export class AudioSocketCallBridge {
   // porque carrega timestamp — jitter buffer do outro lado reconstrói o
   // tempo certo sozinho; AudioSocket é só bytes crus, o pacing é nosso.
   private outboundQueue = Buffer.alloc(0);
+  /** De qual fala é o áudio da fila, na ordem, e quanto dela já tocou (bytes PCM16). */
+  private falasNaFila: Array<{ itemId: string; parte: number; recebido: number; tocado: number }> = [];
+  /** Falas cortadas pela pessoa: o que ainda chegar delas não toca. */
+  private falasCortadas = new Set<string>();
   private pacerTimer: NodeJS.Timeout | null = null;
 
   private readonly realtimeModel: string;
@@ -495,6 +510,7 @@ export class AudioSocketCallBridge {
     if (this.outboundQueue.length >= FRAME_BYTES) {
       const frame = this.outboundQueue.subarray(0, FRAME_BYTES);
       this.outboundQueue = this.outboundQueue.subarray(FRAME_BYTES);
+      this.contarTocado(FRAME_BYTES);
       this.socket.write(buildFrame(FRAME_TYPE.AUDIO, frame));
       this.isTalkspurtStart = false;
       this.vigia?.ocupada();
@@ -616,6 +632,7 @@ export class AudioSocketCallBridge {
               INSTRUCAO_ENCERRAR_CHAMADA +
               (this.ctx.agenda ? INSTRUCAO_AGENDA : "") +
               (this.ctx.chamarPessoa ? INSTRUCAO_CHAMAR_PESSOA : "") +
+              (this.ctx.chamarPessoa && this.ctx.triagem ? INSTRUCAO_TRIAGEM : "") +
               (this.ctx.falaPrimeiro ? INSTRUCAO_FALA_PRIMEIRO : ""),
             audio: {
               input: {
@@ -736,6 +753,7 @@ export class AudioSocketCallBridge {
         // deixa de derrubar a ligação.
         case "input_audio_buffer.speech_started":
           this.pessoaFalando = true;
+          this.calarParaOuvir();
           this.despedindoPorSilencio = false;
           this.desligarPorSilencio = false;
           this.vigia?.pessoaFalou();
@@ -744,7 +762,8 @@ export class AudioSocketCallBridge {
           this.pessoaFalando = false;
           break;
         case "response.output_audio.delta":
-          this.sendAudioToAsterisk(Buffer.from(event.delta, "base64"));
+          if (this.falasCortadas.has(event.item_id)) break;
+          this.sendAudioToAsterisk(Buffer.from(event.delta, "base64"), event.item_id, event.content_index);
           break;
         case "response.output_audio_transcript.done": {
           // Visto ao vivo em 17/09: o modelo às vezes NARRA a function em vez
@@ -1092,12 +1111,57 @@ export class AudioSocketCallBridge {
   private outboundFramesLogged = false;
 
   /** NÃO escreve direto — só enfileira. Quem escreve é o pacer (pumpOutboundQueue), um frame por tick de 20ms. */
-  private sendAudioToAsterisk(ulawChunk: Buffer) {
+  private sendAudioToAsterisk(ulawChunk: Buffer, itemId = "", parte = 0) {
     if (!this.outboundFramesLogged) {
       this.outboundFramesLogged = true;
       console.info(`[audiosocket] call=${this.ctx.callId} primeiro trecho de resposta enfileirado (pacing a 20ms/frame)`);
     }
-    this.outboundQueue = Buffer.concat([this.outboundQueue, ulawToPcm16(ulawChunk)]);
+    const pcm = ulawToPcm16(ulawChunk);
+    this.outboundQueue = Buffer.concat([this.outboundQueue, pcm]);
+    const ultima = this.falasNaFila.at(-1);
+    if (ultima?.itemId === itemId && ultima.parte === parte) ultima.recebido += pcm.length;
+    else this.falasNaFila.push({ itemId, parte, recebido: pcm.length, tocado: 0 });
+  }
+
+  private contarTocado(bytes: number) {
+    let resta = bytes;
+    while (resta > 0 && this.falasNaFila.length > 0) {
+      const fala = this.falasNaFila[0]!;
+      const parte = Math.min(resta, fala.recebido - fala.tocado);
+      fala.tocado += parte;
+      resta -= parte;
+      // A que acabou de tocar sai só quando outra a sucede: mais áudio dela pode chegar.
+      if (fala.tocado < fala.recebido || this.falasNaFila.length === 1) return;
+      this.falasNaFila.shift();
+    }
+  }
+
+  /**
+   * A pessoa começou a falar por cima: a IA se cala na hora. A API já para de GERAR sozinha,
+   * mas gera mais rápido do que se fala, e o que estava na fila seguia tocando por vários
+   * segundos (medido ao vivo em 29/12/2026). O `truncate` conta ao modelo até onde a pessoa
+   * ouviu; sem ele, a IA acha que disse tudo.
+   */
+  private calarParaOuvir() {
+    const cortadas = this.falasNaFila.filter((f) => f.itemId !== "" && f.tocado < f.recebido);
+    const emGeracao = this.respostaEmAndamento ? this.falasNaFila.at(-1) : undefined;
+    if (emGeracao?.itemId) this.falasCortadas.add(emGeracao.itemId);
+    this.falasNaFila = [];
+    this.outboundQueue = Buffer.alloc(0);
+    if (cortadas.length === 0) return;
+    console.info(`[realtime] call=${this.ctx.callId} interrompida: a IA parou de falar`);
+    for (const fala of cortadas) {
+      this.falasCortadas.add(fala.itemId);
+      if (this.realtimeWs.readyState !== WebSocket.OPEN) continue;
+      this.realtimeWs.send(
+        JSON.stringify({
+          type: "conversation.item.truncate",
+          item_id: fala.itemId,
+          content_index: fala.parte,
+          audio_end_ms: Math.floor((fala.tocado / FRAME_BYTES) * FRAME_MS),
+        }),
+      );
+    }
   }
 
   close() {

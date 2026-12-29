@@ -39,6 +39,14 @@ import {
 const SEGUNDOS_TOCANDO = "20";
 /** Com a IA de reserva, toca menos: muito PABX desiste aos 20 s, e aí ela nunca assumiria. */
 const SEGUNDOS_ANTES_DA_IA = "15";
+/**
+ * O fim dado a quem liga quando não há em quem tocar: SIP 480, "indisponível agora". Era
+ * `congestion` (503, "servidor com problema"), que faz o PABX tentar a mesma ligação de novo:
+ * medido, até 5 vezes em 8 segundos.
+ */
+const NINGUEM_PARA_ATENDER = "no_answer";
+/** PABX que insiste mesmo assim: dentro deste tempo é a mesma ligação, não outra perdida. */
+const REPETICAO_MS = 30_000;
 /** Abaixo disto é ramal interno do PABX: não vira contato. */
 const DIGITOS_DE_TELEFONE = 8;
 
@@ -103,6 +111,44 @@ async function tocar(canalId: string, grupos: string[][], contatoId: string | nu
   await continueDialplan(canalId, "ramal-toca", "s", 1);
 }
 
+/**
+ * O mesmo número já ligou para o mesmo lugar há instantes e ninguém atendeu? Só vale quando de
+ * novo não há em quem tocar: aí a linha (e o aviso de perdida) já existe. Na dúvida, registra.
+ */
+async function repetePerdida(
+  admin: SupabaseClient,
+  p: { organizationId: string; numero: string; ramalId: string | null },
+): Promise<boolean> {
+  if (p.numero === "unknown") return false;
+  const consulta = admin
+    .from("voice_calls")
+    .select("id")
+    .eq("organization_id", p.organizationId)
+    .eq("provider", "sip")
+    .eq("direction", "inbound")
+    .eq("peer_phone", p.numero)
+    .is("answered_at", null)
+    .gte("started_at", new Date(Date.now() - REPETICAO_MS).toISOString());
+  const { data, error } = await (
+    p.ramalId ? consulta.eq("metadata->>ramal_id", p.ramalId) : consulta.is("metadata->>ramal_id", null)
+  ).limit(1);
+  return !error && Boolean(data?.length);
+}
+
+/** Número da empresa em "Time humano": é o PABX repetindo uma ligação que não tem quem atenda? */
+export async function repeticaoSemEquipe(
+  admin: SupabaseClient,
+  organizationId: string,
+  numero: string,
+): Promise<boolean> {
+  if (!(await repetePerdida(admin, { organizationId, numero, ramalId: null }))) return false;
+  return (await gruposDaEquipe(admin, organizationId, await ramaisComCrmAberto(), new Date())).length === 0;
+}
+
+export async function semNinguem(canalId: string): Promise<void> {
+  await hangupChannel(canalId, NINGUEM_PARA_ATENDER);
+}
+
 export async function entradaNoRamal(admin: SupabaseClient, canal: AriChannel): Promise<void> {
   const ramal = await ramalDe(admin, canal, "ramal");
   if (!ramal) {
@@ -118,7 +164,18 @@ export async function entradaNoRamal(admin: SupabaseClient, canal: AriChannel): 
       ? END_REASON_CONTACT_PERSONAL
       : null;
   const uuid = uuidDoAudioSocketDeEntrada(canal.id);
-  const iaNaHora = ramal.quem_atende === "ia";
+  const iaNaHora = ramal.quem_atende === "ia" || ramal.quem_atende === "ia_depois_pessoa";
+  const triagem = ramal.quem_atende === "ia_depois_pessoa";
+  const crmAberto = !iaNaHora && (await ramaisComCrmAberto()).has(ramal.id);
+  if (
+    ramal.quem_atende === "pessoa" &&
+    !crmAberto &&
+    !recusa &&
+    (await repetePerdida(admin, { organizationId: ramal.organization_id, numero, ramalId: ramal.id }))
+  ) {
+    await semNinguem(canal.id);
+    return;
+  }
   const agora = new Date().toISOString();
   const { error } = await admin.from("voice_calls").insert({
     organization_id: ramal.organization_id,
@@ -133,9 +190,9 @@ export async function entradaNoRamal(admin: SupabaseClient, canal: AriChannel): 
     asterisk_channel_id: uuid,
     started_at: agora,
     ended_at: recusa ? agora : null,
-    // A IA que atende na hora pode passar para a dona do ramal. A que entrou porque ela não
-    // atendeu, não: seria devolver a ligação para quem acabou de não pegar.
-    metadata: { no_ramal: true, ramal_id: ramal.id, ...(iaNaHora ? { passa_para_equipe: true } : {}) },
+    // Só na triagem a IA passa para a dona do ramal. "A IA atende" resolve sozinha, e a que
+    // entrou porque a pessoa não atendeu devolveria a ligação para quem acabou de não pegar.
+    metadata: { no_ramal: true, ramal_id: ramal.id, ...(triagem ? { passa_para_equipe: true, triagem: true } : {}) },
   });
   if (error) logger.error("[ramais] ligação recebida não registrada", { erro: error.message });
   if (recusa) {
@@ -144,13 +201,13 @@ export async function entradaNoRamal(admin: SupabaseClient, canal: AriChannel): 
   }
   // Sem a linha gravada a IA não tem de quem é a ligação: aí toca na pessoa, em qualquer modo.
   const comIa = ramal.quem_atende !== "pessoa" && !error;
-  const aberto = !(iaNaHora && comIa) && (await ramaisComCrmAberto()).has(ramal.id);
+  const aberto = iaNaHora ? !comIa && (await ramaisComCrmAberto()).has(ramal.id) : crmAberto;
   if (!aberto && !comIa) {
     // Sem ninguém para tocar: devolve já, e o PABX segue a regra dele (caixa postal, desvio).
-    await hangupChannel(canal.id, "congestion");
+    await semNinguem(canal.id);
     return;
   }
-  if (iaNaHora && comIa) await setChannelVariable(canal.id, "DEPOIS_DA_IA", "equipe");
+  if (triagem && comIa) await setChannelVariable(canal.id, "DEPOIS_DA_IA", "equipe");
   await tocar(canal.id, aberto ? [[ramal.id]] : [], contato?.id ?? null, comIa ? uuid : null);
 }
 
@@ -195,7 +252,7 @@ async function gruposDepoisDaIa(admin: SupabaseClient, orgId: string, metadata: 
   return gruposDaEquipe(admin, orgId, abertos, new Date());
 }
 
-/** Número da empresa em modo "Time humano": toca na equipe, ou devolve ocupado se não há ninguém. */
+/** Número da empresa em modo "Time humano": toca na equipe, ou devolve ao PABX se não há ninguém. */
 export async function tocarNaEquipe(
   admin: SupabaseClient,
   canalId: string,
@@ -203,7 +260,7 @@ export async function tocarNaEquipe(
   contatoId: string | null,
 ): Promise<void> {
   const grupos = await gruposDaEquipe(admin, organizationId, await ramaisComCrmAberto(), new Date());
-  if (grupos.length === 0) await hangupChannel(canalId, "congestion");
+  if (grupos.length === 0) await semNinguem(canalId);
   else await tocar(canalId, grupos, contatoId, null);
 }
 

@@ -183,6 +183,20 @@ export async function gravarObjeto(tipo: string, id: string, campos: Record<stri
   });
 }
 
+/** Os campos de um objeto que está no Asterisk; `null` se ele não existe. */
+export async function lerObjeto(tipo: string, id: string): Promise<Map<string, string> | null> {
+  try {
+    const campos = (await ariFetch(`${CONFIG_DO_PJSIP}/${tipo}/${encodeURIComponent(id)}`)) as Array<{
+      attribute: string;
+      value: string;
+    }>;
+    return new Map(campos.map((c) => [c.attribute, c.value]));
+  } catch (err) {
+    if (err instanceof Error && err.message.includes("-> 404")) return null;
+    throw err;
+  }
+}
+
 /** Apagar o que já não existe é sucesso. */
 export async function apagarObjeto(tipo: string, id: string): Promise<void> {
   try {
@@ -217,6 +231,8 @@ export interface AriEvent {
   caller?: AriChannel;
   peer?: AriChannel;
   dialstatus?: string;
+  /** Só em ContactStatusChange: de quem é o telefone que entrou ou saiu. */
+  endpoint?: { resource?: string };
   /** Só em ChannelDestroyed -- motivo do fim da chamada (texto ITU Q.850). */
   cause_txt?: string;
 }

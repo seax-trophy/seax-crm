@@ -573,12 +573,15 @@ export function FormularioDeModulos({
   ligados,
   escondidos,
   suspensasPorCobranca,
+  numerosNoTimeHumano = 0,
 }: {
   ligados: readonly ModuloOpcional[];
   /** Módulos que ainda não se ligam nesta versão e estão desligados: ficam sem interruptor. */
   escondidos: readonly ModuloOpcional[];
   /** Spec da cobrança §7(h): quantas o desligar libera. `null` = a contagem falhou. */
   suspensasPorCobranca: number | null;
+  /** Números que a IA atende hoje e passam a tocar só na equipe ao ligar "Ramal por pessoa". */
+  numerosNoTimeHumano?: number | null;
 }) {
   const t = useT();
   const [estado, setEstado] = useState<ReadonlySet<ModuloOpcional>>(new Set(ligados));
@@ -649,6 +652,12 @@ export function FormularioDeModulos({
                   {suspensasPorCobranca === null
                     ? t("Não deu para contar as empresas suspensas por falta de pagamento. Desligar libera todas.")
                     : `${t("Empresas suspensas por falta de pagamento que serão liberadas ao desligar:")} ${suspensasPorCobranca}`}
+                </p>
+              )}
+              {m.modulo === "ramais" && !estado.has("ramais") && numerosNoTimeHumano !== 0 && (
+                <p className="text-sm text-warning-fg">
+                  {t("Ao ligar, a IA deixa de atender os números em \"Time humano\": eles passam a tocar só na equipe. Para manter a IA, mude o modo em Conexões › Telefonia.")}
+                  {numerosNoTimeHumano === null ? null : ` ${t("Números nesse modo:")} ${numerosNoTimeHumano}`}
                 </p>
               )}
             </div>

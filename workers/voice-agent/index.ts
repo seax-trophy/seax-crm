@@ -78,7 +78,9 @@ import {
   alguemAtendeu,
   encerrarAtendidaPorPessoa,
   entradaNoRamal,
+  repeticaoSemEquipe,
   saidaDoRamal,
+  semNinguem,
   depoisDaIa,
   pedirPessoa,
   tocarNaEquipe,
@@ -215,6 +217,15 @@ export async function handleStasisStart(event: AriEvent) {
   const comEquipe =
     routing.routing_mode !== "ai" &&
     (await moduloLigado(supabaseAdmin, "ramais", routing.organization_id));
+
+  if (
+    comEquipe &&
+    routing.routing_mode === "human" &&
+    (await repeticaoSemEquipe(supabaseAdmin, routing.organization_id, peerPhone))
+  ) {
+    await semNinguem(channel.id);
+    return;
+  }
 
   const { data: callRow, error } = await supabaseAdmin
     .from("voice_calls")
@@ -524,6 +535,7 @@ async function atenderAudioSocket(socket: net.Socket, uuid: string, leftover: Bu
     },
     ...(passaParaEquipe
       ? {
+          triagem: (callRow.metadata as { triagem?: unknown } | null)?.triagem === true,
           chamarPessoa: async () => {
             const passou = await pedirPessoa(supabaseAdmin, {
               callRowId: callRow.id,
@@ -896,6 +908,10 @@ function main() {
       if (event.type === "Dial") await alguemAtendeu(supabaseAdmin, event);
       if (event.type === "StasisStart") await handleStasisStart(event);
       if (event.type === "ChannelDestroyed") await handleChannelDestroyed(event);
+      // Alguém abriu ou fechou o CRM: "Só a pessoa" entra no PABX na hora, sem esperar a rodada.
+      if (event.type === "ContactStatusChange" && event.endpoint?.resource?.startsWith("web-")) {
+        await ramais.sincronizar();
+      }
     } catch (err) {
       console.error("[voice-agent] erro processando evento ARI:", err);
     }

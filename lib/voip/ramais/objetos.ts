@@ -128,6 +128,8 @@ export function objetosDoRamal(r: RamalParaOAsterisk): ObjetoDoAsterisk[] {
         expiration: "300",
         retry_interval: "60",
         max_retries: "10000",
+        // O padrão sorteia até 10 s antes da primeira tentativa: quem abre o CRM esperaria à toa.
+        max_random_initial_delay: "1",
         fatal_retry_interval: "0",
         forbidden_retry_interval: "0",
         auth_rejection_permanent: "yes",
@@ -136,13 +138,13 @@ export function objetosDoRamal(r: RamalParaOAsterisk): ObjetoDoAsterisk[] {
   ];
 }
 
-/** Para apagar: o registro primeiro, para o ramal sair do PABX antes de perder a senha. */
-export function objetosParaApagar(id: string): Array<{ tipo: TipoDeObjeto; id: string }> {
-  const [pabx, web] = [endpointDoPabx(id), endpointDoNavegador(id)];
+/** Para apagar, por lado. O do navegador só sai junto com o ramal: apagá-lo derruba o telefone aberto. */
+export function objetosParaApagar(id: string, lado: "pabx" | "web" | "tudo" = "tudo"): Array<{ tipo: TipoDeObjeto; id: string }> {
+  const pabx = endpointDoPabx(id);
+  const web = endpointDoNavegador(id);
+  const nomes = lado === "pabx" ? [pabx] : lado === "web" ? [web] : [pabx, web];
   return [
-    { tipo: "registration", id: pabx },
-    ...([pabx, web] as const).flatMap((nome) =>
-      (["endpoint", "aor", "auth"] as const).map((tipo) => ({ tipo, id: nome })),
-    ),
+    ...(lado === "web" ? [] : [{ tipo: "registration" as const, id: pabx }]),
+    ...nomes.flatMap((nome) => (["endpoint", "aor", "auth"] as const).map((tipo) => ({ tipo, id: nome }))),
   ];
 }

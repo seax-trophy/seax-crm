@@ -3,6 +3,17 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,6 +30,7 @@ const SITUACAO: Record<RamalNaTela["situacao"], string> = {
   conectado: "Conectado ao PABX",
   recusado: "O PABX recusou o usuário ou a senha. Corrija e salve de novo.",
   sem_resposta: "O PABX não respondeu. Nova tentativa a cada minuto.",
+  fora_do_crm: "Fora do PABX. Conecta quando a pessoa abrir o CRM.",
 };
 
 export function SituacaoDoRamal({ ramal }: { ramal: RamalNaTela }) {
@@ -38,15 +50,19 @@ export function SituacaoDoRamal({ ramal }: { ramal: RamalNaTela }) {
 const ROTULO: Record<QuemAtende, { nome: string; explica: string }> = {
   pessoa: {
     nome: "Só a pessoa",
-    explica: "Se ela não atender, o PABX segue a regra dele, como a caixa postal.",
+    explica: "O ramal só fica conectado ao PABX com o CRM aberto. Fora disso, o PABX segue a regra dele, como a caixa postal.",
   },
   pessoa_depois_ia: {
     nome: "A pessoa primeiro, depois a IA",
     explica: "Toca por 15 segundos. Se ela não atender, recusar ou estiver com o CRM fechado, a IA atende.",
   },
+  ia_depois_pessoa: {
+    nome: "A IA primeiro, depois a pessoa",
+    explica: "A IA atende, descobre quem é e o que precisa, e passa a ligação para a pessoa. Com o CRM dela fechado, anota o recado.",
+  },
   ia: {
-    nome: "A IA atende direto",
-    explica: "A IA atende na hora, mesmo com a pessoa no CRM, e passa a ligação para ela quando o cliente pedir.",
+    nome: "Só a IA",
+    explica: "A IA atende do começo ao fim, mesmo com a pessoa no CRM, e não passa a ligação.",
   },
 };
 
@@ -183,14 +199,25 @@ export function FormularioDoRamal({
           {salvar.isPending ? t("Salvando...") : t("Salvar")}
         </Button>
         {ramal ? (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={salvar.isPending || remover.isPending}
-            onClick={() => remover.mutate()}
-          >
-            {t("Remover ramal")}
-          </Button>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button type="button" variant="outline" disabled={salvar.isPending || remover.isPending}>
+                {t("Remover ramal")}
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{t("Remover este ramal do CRM?")}</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {t("O CRM para de atender e de ligar por ele, e a senha é apagada daqui. No PABX o ramal continua existindo.")}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{t("Cancelar")}</AlertDialogCancel>
+                <AlertDialogAction onClick={() => remover.mutate()}>{t("Remover ramal")}</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         ) : null}
       </div>
     </form>

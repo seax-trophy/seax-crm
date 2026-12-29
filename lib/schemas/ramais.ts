@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Quem atende o ramal. O mesmo vocabulário do CHECK de `voip_ramais.quem_atende`. */
-export const QUEM_ATENDE = ["pessoa", "pessoa_depois_ia", "ia"] as const;
+export const QUEM_ATENDE = ["pessoa", "pessoa_depois_ia", "ia_depois_pessoa", "ia"] as const;
 export type QuemAtende = (typeof QUEM_ATENDE)[number];
 
 export const salvarRamalSchema = z

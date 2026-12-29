@@ -110036,7 +110036,7 @@ $proposta_do_negocio$;
 
 notify pgrst, 'reload schema';
 
--- ---- voip_ramais: o ramal do PABX de cada pessoa (migration 9829) ----
+-- ---- voip_ramais: o ramal do PABX de cada pessoa (migration 9835) ----
 create table if not exists public.voip_ramais (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations(id) on delete cascade,
@@ -110049,8 +110049,10 @@ create table if not exists public.voip_ramais (
   password_tag bytea not null,
   is_active boolean not null default true,
   -- 'pessoa': só ela. 'pessoa_depois_ia': toca nela, e a IA assume se não atender ou se o CRM
-  -- dela estiver fechado. 'ia': a IA atende na hora e pode passar a ligação para ela.
-  quem_atende text not null default 'pessoa' check (quem_atende in ('pessoa', 'pessoa_depois_ia', 'ia')),
+  -- dela estiver fechado. 'ia_depois_pessoa': a IA faz a triagem e passa a ligação para ela.
+  -- 'ia': a IA atende do começo ao fim.
+  quem_atende text not null default 'pessoa'
+    check (quem_atende in ('pessoa', 'pessoa_depois_ia', 'ia_depois_pessoa', 'ia')),
   -- Nulo (ou agente apagado): o agente de voz padrão da empresa.
   ai_agent_id uuid references public.ai_agents(id) on delete set null,
   -- Muda quando usuário ou senha mudam. É o que autoriza UMA nova tentativa de registro
@@ -110058,7 +110060,8 @@ create table if not exists public.voip_ramais (
   -- e por esse IP saem os ramais de todo mundo.
   credencial_em timestamptz not null default now(),
   situacao text not null default 'pendente'
-    check (situacao in ('pendente', 'conectado', 'recusado', 'sem_resposta')),
+    -- 'fora_do_crm': "só a pessoa", e ela está com o CRM fechado; o ramal fica fora do PABX.
+    check (situacao in ('pendente', 'conectado', 'recusado', 'sem_resposta', 'fora_do_crm')),
   situacao_em timestamptz,
   updated_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
@@ -110068,6 +110071,14 @@ create table if not exists public.voip_ramais (
   constraint voip_ramais_membro_fkey foreign key (user_id, organization_id)
     references public.user_organizations(user_id, organization_id) on delete cascade
 );
+
+-- Quem instalou uma versão de teste tem a tabela com a lista antiga de opções.
+alter table public.voip_ramais drop constraint if exists voip_ramais_quem_atende_check;
+alter table public.voip_ramais add constraint voip_ramais_quem_atende_check
+  check (quem_atende in ('pessoa', 'pessoa_depois_ia', 'ia_depois_pessoa', 'ia'));
+alter table public.voip_ramais drop constraint if exists voip_ramais_situacao_check;
+alter table public.voip_ramais add constraint voip_ramais_situacao_check
+  check (situacao in ('pendente', 'conectado', 'recusado', 'sem_resposta', 'fora_do_crm'));
 
 create unique index if not exists uniq_voip_ramais_numero
   on public.voip_ramais (organization_id, ramal);

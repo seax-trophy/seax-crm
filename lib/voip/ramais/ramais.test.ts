@@ -4,7 +4,7 @@ import { comUltimaLigacao, filaDoDialplan, gruposQueTocam } from "./fila-da-liga
 import { numeroParaDiscar } from "./numero-digitado";
 import { objetosDoRamal, objetosParaApagar, ramalDoCanal } from "./objetos";
 import { senhaDoNavegador } from "./senha-do-navegador";
-import { recusaAindaVale } from "./sincronizar";
+import { CARENCIA_MS, deveRegistrar, recusaAindaVale } from "./sincronizar";
 import { lerRegistros } from "./situacao";
 
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -78,6 +78,22 @@ describe("situação do registro", () => {
     expect(recusaAindaVale({ ...r, credencial_em: "2026-12-28T11:00:00Z" }, "2026-12-28T08:00:00Z")).toBe(false);
     expect(recusaAindaVale(r, "2026-12-28T11:00:00Z")).toBe(false);
     expect(recusaAindaVale({ ...r, situacao: "conectado" }, "2026-12-28T08:00:00Z")).toBe(false);
+  });
+});
+
+describe("quando o ramal fica no PABX", () => {
+  it("só a pessoa: enquanto o CRM está aberto, com carência para recarregar a página", () => {
+    expect(deveRegistrar("pessoa", undefined, 100_000)).toBe(false);
+    expect(deveRegistrar("pessoa", 100_000 - CARENCIA_MS + 1, 100_000)).toBe(true);
+    expect(deveRegistrar("pessoa", 100_000 - CARENCIA_MS, 100_000)).toBe(false);
+  });
+  it("com a IA em qualquer posição, sempre", () => {
+    for (const modo of ["pessoa_depois_ia", "ia_depois_pessoa", "ia"] as const) {
+      expect(deveRegistrar(modo, undefined, 100_000)).toBe(true);
+    }
+  });
+  it("trocar o lado do PABX não apaga o telefone aberto", () => {
+    expect(objetosParaApagar(ID, "pabx").some((o) => o.id.startsWith("web-"))).toBe(false);
   });
 });
 

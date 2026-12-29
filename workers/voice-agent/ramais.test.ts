@@ -80,9 +80,9 @@ describe("quem atende o ramal", () => {
   const canal = { id: "canal", name: `PJSIP/ramal-${ID}-00000001`, caller: { number: "205" } };
 
   /** Liga para o ramal e devolve o que ficou no canal e na linha de `voice_calls`. */
-  async function liga(quem_atende: string, comCrmAberto: boolean) {
+  async function liga(quem_atende: string, comCrmAberto: boolean, jaPerdida = false) {
     ari.listarEndpoints.mockResolvedValue(comCrmAberto ? [{ nome: `web-${ID}`, noAr: true }] : []);
-    let linha: Record<string, unknown> = {};
+    let linha = null as Record<string, unknown> | null;
     const ramal = { id: ID, organization_id: "org-a", user_id: "ana", quem_atende, ai_agent_id: "ag" };
     const admin = {
       from: (tabela: string) => ({
@@ -93,6 +93,9 @@ describe("quem atende o ramal", () => {
         select: () => {
           const q = {
             eq: () => q,
+            is: () => q,
+            gte: () => q,
+            limit: async () => ({ data: jaPerdida ? [{ id: "c0" }] : [], error: null }),
             maybeSingle: async () => ({ data: tabela === "organizations" ? { status: "active" } : ramal, error: null }),
           };
           return q;
@@ -105,11 +108,19 @@ describe("quem atende o ramal", () => {
     return { linha, variaveis };
   }
 
-  it("a IA direto não toca na pessoa, mesmo com o CRM aberto, e pode passar para ela", async () => {
-    const { linha, variaveis } = await liga("ia", true);
+  it("a IA primeiro: atende com o CRM aberto, faz a triagem e pode passar para a pessoa", async () => {
+    const { linha, variaveis } = await liga("ia_depois_pessoa", true);
     expect(variaveis).toMatchObject({ RAMAL_FILA: "", DEPOIS_DA_IA: "equipe" });
     expect(variaveis.AUDIOSOCKET_UUID).toBeTruthy();
-    expect(linha).toMatchObject({ ai_agent_id: "ag", metadata: { passa_para_equipe: true } });
+    expect(linha).toMatchObject({ ai_agent_id: "ag", metadata: { passa_para_equipe: true, triagem: true } });
+  });
+
+  it("só a IA: não toca na pessoa nem passa a ligação", async () => {
+    const { linha, variaveis } = await liga("ia", true);
+    expect(variaveis.RAMAL_FILA).toBe("");
+    expect(variaveis.AUDIOSOCKET_UUID).toBeTruthy();
+    expect(variaveis.DEPOIS_DA_IA).toBeUndefined();
+    expect(linha!.metadata).not.toHaveProperty("passa_para_equipe");
   });
 
   it("a pessoa primeiro: toca nela, com a IA de reserva e sem devolver a ligação", async () => {
@@ -117,15 +128,23 @@ describe("quem atende o ramal", () => {
     expect(variaveis).toMatchObject({ RAMAL_FILA: ID, RAMAL_SEGUNDOS: "15" });
     expect(variaveis.AUDIOSOCKET_UUID).toBeTruthy();
     expect(variaveis.DEPOIS_DA_IA).toBeUndefined();
-    expect(linha.metadata).not.toHaveProperty("passa_para_equipe");
+    expect(linha!.metadata).not.toHaveProperty("passa_para_equipe");
   });
 
   it("só a pessoa: nunca chega na IA; com o CRM fechado devolve ao PABX", async () => {
     const aberto = await liga("pessoa", true);
     expect(aberto.variaveis.AUDIOSOCKET_UUID).toBeUndefined();
-    expect(aberto.linha.ai_agent_id).toBeNull();
-    await liga("pessoa", false);
-    expect(ari.hangupChannel).toHaveBeenCalledWith("canal", "congestion");
+    expect(aberto.linha!.ai_agent_id).toBeNull();
+    const fechado = await liga("pessoa", false);
+    expect(fechado.linha).not.toBeNull();
+    // 480, e não 503: com 503 o PABX repete a ligação, e cada repetição virava uma perdida.
+    expect(ari.hangupChannel).toHaveBeenCalledWith("canal", "no_answer");
+  });
+
+  it("o PABX repetindo a mesma ligação não vira outra no histórico; se agora há quem atenda, toca", async () => {
+    expect((await liga("pessoa", false, true)).linha).toBeNull();
+    expect(ari.hangupChannel).toHaveBeenCalledWith("canal", "no_answer");
+    expect((await liga("pessoa", true, true)).linha).not.toBeNull();
   });
 
   it("a passagem do ramal vai só para a dona dele, nunca para a equipe", async () => {

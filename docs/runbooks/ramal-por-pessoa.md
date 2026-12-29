@@ -23,7 +23,8 @@ navegador ──WebSocket /ramal/ws──▶ Asterisk do CRM ──registro SIP 
 6. **Recrie o `asterisk`** para ler os arquivos novos.
 7. No CRM: **Administração › Sistema › Ramal por pessoa** (ou só para uma empresa, em
    Organizações). Depois **Configurações › Trunk SIP**: endereço e porta do PABX, e os ramais.
-   O endereço vale para os ramais mesmo com o tronco desligado em "Ativo".
+   O endereço vale para os ramais mesmo com o tronco desligado em "Ativo": essa chave só decide
+   por onde saem as ligações feitas pela IA. As recebidas vêm do `pjsip.conf` do Asterisk.
 
 ## Proxy
 
@@ -53,9 +54,14 @@ Para outro endereço, `VOIP_RAMAL_WS_URL=wss://...` no app.
 
 | Opção | O que acontece |
 |---|---|
-| Só a pessoa | Toca no CRM dela. Sem resposta, o PABX segue a regra dele |
+| Só a pessoa | Toca no CRM dela. Com o CRM fechado o ramal sai do PABX, que segue a regra dele |
 | A pessoa primeiro, depois a IA | Toca 15 s; sem resposta, recusa ou CRM fechado, a IA assume |
-| A IA atende direto | A IA atende na hora, mesmo com o CRM aberto, e passa para a pessoa se o cliente pedir |
+| A IA primeiro, depois a pessoa | Triagem: a IA pergunta quem é e o que precisa, e passa a ligação. Sem a pessoa no CRM, anota o recado |
+| Só a IA | A IA atende do começo ao fim e não passa a ligação |
+
+Com a IA em qualquer posição, o ramal fica registrado no PABX o tempo todo. Em "Só a pessoa", ele entra
+quando ela abre o CRM e sai cerca de 30 segundos depois que ela fecha (até 2 minutos a mais se o
+computador perder a rede). As perguntas da triagem vêm das instruções do agente de voz.
 
 A IA usa o agente de voz escolhido no ramal, ou o padrão da empresa. Quem já trata a falta de resposta
 no PABX (desvio, caixa postal) precisa de um tempo maior que 15 s lá, senão ele tira a ligação antes.
@@ -70,6 +76,7 @@ no PABX (desvio, caixa postal) precisa de um tempo maior que 15 s lá, senão el
 | "O PABX não respondeu" | Endereço, porta, firewall, ou o PABX bloqueou o IP do servidor |
 | Telefone "Sem conexão com a telefonia" | O proxy não leva `/ramal/ws` ao Asterisk |
 | Telefone verde, mas a ligação não toca | Contêiner do Asterisk sem `hostname: asterisk` (nome começando com número) |
+| "Fora do PABX" | Normal em "Só a pessoa" com o CRM dela fechado |
 | Conecta e ninguém ouve | Portas UDP fechadas, ou falta `local.d/rtp-ramais.conf` |
 
 Reiniciar o Asterisk apaga os ramais da memória dele; o `voice-agent` os recria em segundos.

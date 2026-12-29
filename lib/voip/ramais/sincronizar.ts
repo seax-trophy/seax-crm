@@ -6,6 +6,10 @@
  * desligado, pessoa que saiu da equipe, empresa suspensa ou recurso desligado somem do
  * Asterisk na rodada seguinte.
  *
+ * "Só a pessoa": o ramal só fica registrado no PABX enquanto ela está com o CRM aberto, para
+ * o PABX seguir a regra dele (caixa postal, desvio) quando ela sai. Com a IA em qualquer
+ * posição, fica sempre registrado: é ela quem atende.
+ *
  * Senha recusada tira o ramal da lista até a credencial (ou o endereço do PABX) mudar. É
  * essa memória no banco que impede um reinício de repetir a senha errada.
  */
@@ -15,13 +19,24 @@ import { byteaToBuffer, decryptKey } from "@/lib/crypto/aes_gcm";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import { logger } from "@/lib/logger";
 import { ehOperante } from "@/lib/organizacao/operante";
-import { apagarObjeto, gravarObjeto, listarEndpoints } from "@/lib/voip/ariClient";
+import type { QuemAtende } from "@/lib/schemas/ramais";
+import { apagarObjeto, gravarObjeto, lerObjeto, listarEndpoints } from "@/lib/voip/ariClient";
 
-import { hostValido, objetosDoRamal, objetosParaApagar, ramalDoEndpoint, type RamalParaOAsterisk } from "./objetos";
+import {
+  endpointDoNavegador,
+  hostValido,
+  objetosDoRamal,
+  objetosParaApagar,
+  ramalDoEndpoint,
+  type ObjetoDoAsterisk,
+  type RamalParaOAsterisk,
+} from "./objetos";
 import { senhaDoNavegador } from "./senha-do-navegador";
-import { situacaoDosRegistros } from "./situacao";
+import { sairDoPabx, situacaoDosRegistros, type SituacaoDoRegistro } from "./situacao";
 
 export const INTERVALO_MS = 10_000;
+/** Recarregar a página ou perder a rede por um instante não tira o ramal do PABX. */
+export const CARENCIA_MS = 30_000;
 
 export interface LinhaDoRamal {
   id: string;
@@ -34,6 +49,7 @@ export interface LinhaDoRamal {
   credencial_em: string;
   situacao: string;
   situacao_em: string | null;
+  quem_atende: QuemAtende;
 }
 interface Pabx {
   organization_id: string;
@@ -53,6 +69,11 @@ export function recusaAindaVale(
   return recusa >= Date.parse(ramal.credencial_em) && recusa >= Date.parse(pabxMudouEm);
 }
 
+/** `vistoEm`: a última vez que o telefone da pessoa estava conectado. */
+export function deveRegistrar(quemAtende: QuemAtende, vistoEm: number | undefined, agora: number): boolean {
+  return quemAtende !== "pessoa" || (vistoEm !== undefined && agora - vistoEm < CARENCIA_MS);
+}
+
 async function lerTudo<T>(consulta: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
   const { data, error } = await consulta;
   if (error) throw new Error(error.message);
@@ -68,7 +89,7 @@ async function ramaisDevidos(
     admin
       .from("voip_ramais")
       .select(
-        "id, organization_id, user_id, username, password_encrypted, password_iv, password_tag, credencial_em, situacao, situacao_em",
+        "id, organization_id, user_id, username, password_encrypted, password_iv, password_tag, credencial_em, situacao, situacao_em, quem_atende",
       )
       .eq("is_active", true),
   );
@@ -134,40 +155,93 @@ async function ramaisDevidos(
 }
 
 export function criarSincronizador(admin: SupabaseClient, segredo: string) {
-  /** id → o que foi enviado. Só na memória, como os objetos do outro lado. */
+  /** id → o lado do PABX que foi enviado. Só na memória, como os objetos do outro lado. */
   const enviados = new Map<string, string>();
+  const vistos = new Map<string, number>();
   let emCurso: Promise<void> | null = null;
+
+  const gravar = async (objetos: readonly ObjetoDoAsterisk[]) => {
+    for (const o of objetos) await gravarObjeto(o.tipo, o.id, o.campos);
+  };
+  const apagar = async (objetos: ReturnType<typeof objetosParaApagar>) => {
+    for (const o of objetos) await apagarObjeto(o.tipo, o.id);
+  };
+  /** Sem a confirmação do PABX a retirada segue: o registro vence sozinho em 5 minutos. */
+  const sair = (ids: readonly string[]) =>
+    sairDoPabx(ids).catch((err) =>
+      logger.warn("[ramais] o PABX não confirmou a saída", { erro: err instanceof Error ? err.message : String(err) }),
+    );
 
   async function rodada(): Promise<void> {
     const devidos = await ramaisDevidos(admin, segredo);
-    const existentes = new Set(
-      (await listarEndpoints()).map((e) => ramalDoEndpoint(e.nome)).filter((id): id is string => id !== null),
-    );
+    const endpoints = await listarEndpoints();
+    const existentes = new Set(endpoints.map((e) => ramalDoEndpoint(e.nome)).filter((id): id is string => id !== null));
+    if (existentes.size === 0 && devidos.size === 0) return;
 
-    for (const id of existentes) {
-      if (devidos.has(id)) continue;
-      for (const o of objetosParaApagar(id)) await apagarObjeto(o.tipo, o.id);
+    const agora = Date.now();
+    const noAr = new Set(endpoints.filter((e) => e.noAr).map((e) => e.nome));
+    for (const id of existentes) if (noAr.has(endpointDoNavegador(id))) vistos.set(id, agora);
+
+    // Sem saber ler a recusa, uma senha errada seria repetida a cada reinício e o PABX
+    // bloquearia o servidor. Se a leitura falha, nada novo sobe; retirar, retira.
+    let registros: Map<string, SituacaoDoRegistro> | null = null;
+    let semLeitura: unknown = null;
+    try {
+      registros = await situacaoDosRegistros();
+    } catch (err) {
+      semLeitura = err;
+    }
+
+    const sobrando = [...existentes].filter((id) => !devidos.has(id));
+    await sair(sobrando.filter((id) => registros?.get(id) === "conectado"));
+    for (const id of sobrando) {
+      await apagar(objetosParaApagar(id));
       enviados.delete(id);
+      vistos.delete(id);
       logger.info("[ramais] ramal retirado do Asterisk", { ramal_id: id });
     }
 
     if (devidos.size === 0) return;
-    // Antes de criar: sem saber ler a recusa, uma senha errada seria repetida a cada
-    // reinício e o PABX bloquearia o servidor. Se a leitura falha, nada novo sobe.
-    const registros = await situacaoDosRegistros();
+    if (!registros) throw semLeitura;
 
     const novos = new Set<string>();
-    for (const [id, { pronto }] of devidos) {
-      const assinatura = JSON.stringify(pronto);
-      if (existentes.has(id) && enviados.get(id) === assinatura) continue;
+    const semRegistro = new Set<string>();
+    for (const [id, { linha, pronto }] of devidos) {
+      const registrar = deveRegistrar(linha.quem_atende, vistos.get(id), agora);
+      if (!registrar) semRegistro.add(id);
       try {
-        if (existentes.has(id)) for (const o of objetosParaApagar(id)) await apagarObjeto(o.tipo, o.id);
-        for (const o of objetosDoRamal(pronto)) await gravarObjeto(o.tipo, o.id, o.campos);
+        const objetos = objetosDoRamal(pronto);
+        const web = objetos.filter((o) => o.id === endpointDoNavegador(id));
+        const doPabx = objetos.filter((o) => o.id !== endpointDoNavegador(id));
+        const assinatura = JSON.stringify(doPabx);
+        const pabxIgual = existentes.has(id) && enviados.get(id) === assinatura;
+        const temRegistro = registros.has(id);
+
+        if (temRegistro && (!registrar || !pabxIgual)) {
+          if (registros.get(id) === "conectado") await sair([id]);
+          await apagarObjeto("registration", doPabx[0]!.id);
+        }
+        // O lado do navegador só é refeito com senha nova. Refazê-lo à toa (o voice-agent
+        // reiniciou, o PABX mudou) deixaria o telefone aberto sem tocar por até 2 minutos; e
+        // gravar por cima deixa um contato fantasma, com a pessoa "logada" para sempre.
+        const noAsterisk = await lerObjeto("auth", endpointDoNavegador(id));
+        if (noAsterisk?.get("password") !== pronto.senhaDoNavegador) {
+          if (noAsterisk) await apagar(objetosParaApagar(id, "web"));
+          await gravar(web);
+        }
+        if (!pabxIgual) {
+          if (existentes.has(id)) await apagar(objetosParaApagar(id, "pabx"));
+          await gravar(doPabx.filter((o) => o.tipo !== "registration"));
+        }
+        if (registrar && (!pabxIgual || !temRegistro)) {
+          await gravar(doPabx.filter((o) => o.tipo === "registration"));
+          novos.add(id);
+        }
         enviados.set(id, assinatura);
-        novos.add(id);
       } catch (err) {
         // Um ramal que o Asterisk não aceita não pode impedir os outros de subir.
         enviados.delete(id);
+        novos.add(id);
         logger.error("[ramais] o Asterisk não aceitou o ramal", {
           ramal_id: id,
           erro: err instanceof Error ? err.message.split(":")[0] : "desconhecido",
@@ -178,7 +252,7 @@ export function criarSincronizador(admin: SupabaseClient, segredo: string) {
     for (const [id, { linha }] of devidos) {
       // Recém-criado ainda está se registrando: a resposta dele vale na próxima rodada.
       if (novos.has(id)) continue;
-      const situacao = registros.get(id) ?? "sem_resposta";
+      const situacao = semRegistro.has(id) ? "fora_do_crm" : (registros.get(id) ?? "sem_resposta");
       if (situacao === linha.situacao) continue;
       const { error } = await admin
         .from("voip_ramais")

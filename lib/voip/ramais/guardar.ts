@@ -21,7 +21,7 @@ export interface RamalNaTela {
   is_active: boolean;
   quem_atende: QuemAtende;
   ai_agent_id: string | null;
-  situacao: "pendente" | "conectado" | "recusado" | "sem_resposta";
+  situacao: "pendente" | "conectado" | "recusado" | "sem_resposta" | "fora_do_crm";
   situacao_em: string | null;
   updated_at: string;
 }
