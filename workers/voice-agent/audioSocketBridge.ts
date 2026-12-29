@@ -74,6 +74,7 @@ const FRAME_TYPE = { HANGUP: 0x00, UUID: 0x01, DTMF: 0x03, AUDIO: 0x10 } as cons
  */
 const ENCERRAR_CHAMADA_TOOL_NAME = "encerrar_chamada";
 const CONSULTAR_CONHECIMENTO_TOOL_NAME = "consultar_conhecimento";
+const CHAMAR_PESSOA_TOOL_NAME = "chamar_pessoa";
 
 /**
  * A AGENDA NA LIGAÇÃO (#4221) — os nomes são os que o modelo vê, e são de
@@ -110,6 +111,13 @@ horário, procedimento, catálogo) que você não tem certeza, chame a function
 "${CONSULTAR_CONHECIMENTO_TOOL_NAME}" com a pergunta antes de responder — não
 invente. Se a busca não achar nada, diga que vai verificar e retornar, não
 afirme um fato sem fonte.`;
+
+/** Entra SÓ com `ctx.chamarPessoa` ("IA, depois time humano"), como a agenda. */
+const INSTRUCAO_CHAMAR_PESSOA = `
+
+Se o cliente pedir para falar com uma pessoa, ou se o assunto precisar de uma
+pessoa da equipe, chame a function "${CHAMAR_PESSOA_TOOL_NAME}". Não diga que
+vai transferir antes de ela responder: pode não haver ninguém disponível.`;
 
 /**
  * Ligação RECEBIDA: quem atende fala primeiro. Sem isto a IA ficava calada até
@@ -290,6 +298,12 @@ export interface AudioSocketCallContext {
    * `INSTRUCAO_AGENDA` não entra na sessão.
    */
   agenda?: AgendaDaVoz;
+  /**
+   * Prepara a passagem para a equipe. `true` = há quem tocar, e o dialplan toca nela
+   * assim que esta ponte fechar o socket; `false` = ninguém disponível, e a IA segue.
+   * Ausente = a ferramenta não é declarada.
+   */
+  chamarPessoa?: () => Promise<boolean>;
 }
 
 /**
@@ -331,6 +345,8 @@ export class AudioSocketCallBridge {
   /** setado quando o modelo chama a function de encerrar — a fila de
    *  áudio pendente ainda drena normalmente antes do hangup de fato. */
   private endCallRequested = false;
+  /** A equipe já foi preparada: a ligação sai da IA quando a próxima fala terminar. */
+  private passandoParaPessoa = false;
   /** call_id -> nome da function, preenchido em response.output_item.added
    *  (onde o nome chega) e consumido em response.function_call_arguments.done
    *  (onde os argumentos chegam completos, mas sem o nome de novo). */
@@ -599,6 +615,7 @@ export class AudioSocketCallBridge {
               this.ctx.agentInstructions +
               INSTRUCAO_ENCERRAR_CHAMADA +
               (this.ctx.agenda ? INSTRUCAO_AGENDA : "") +
+              (this.ctx.chamarPessoa ? INSTRUCAO_CHAMAR_PESSOA : "") +
               (this.ctx.falaPrimeiro ? INSTRUCAO_FALA_PRIMEIRO : ""),
             audio: {
               input: {
@@ -663,6 +680,17 @@ export class AudioSocketCallBridge {
                 : []),
               // Agenda: declarada SÓ com `ctx.agenda` (ver INSTRUCAO_AGENDA).
               ...(this.ctx.agenda ? AGENDA_TOOLS : []),
+              ...(this.ctx.chamarPessoa
+                ? [
+                    {
+                      type: "function" as const,
+                      name: CHAMAR_PESSOA_TOOL_NAME,
+                      description:
+                        "Passa a ligação para uma pessoa da equipe. Use quando o cliente pedir uma pessoa ou quando o assunto precisar de uma.",
+                      parameters: { type: "object", properties: {}, required: [] },
+                    },
+                  ]
+                : []),
             ],
             tool_choice: "auto",
           },
@@ -767,6 +795,8 @@ export class AudioSocketCallBridge {
           this.pendingFunctionCalls.delete(event.call_id);
           if (nome === CONSULTAR_CONHECIMENTO_TOOL_NAME) {
             void this.contarFunction(this.handleKnowledgeQuery(event.call_id, event.arguments));
+          } else if (nome === CHAMAR_PESSOA_TOOL_NAME) {
+            void this.contarFunction(this.handleChamarPessoa(event.call_id));
           } else if (nome !== undefined && NOMES_DE_AGENDA.has(nome)) {
             void this.contarFunction(this.handleAgendaCall(nome, event.call_id, event.arguments));
           }
@@ -776,6 +806,11 @@ export class AudioSocketCallBridge {
           this.respostaEmAndamento = false;
           this.uso = somarUsoDaResposta(this.uso, event.response?.usage);
           const output = (event.response?.output ?? []) as Array<{ type?: string; name?: string }>;
+          // A frase "vou te passar" terminou de ser gerada; o áudio dela ainda toca inteiro
+          // antes de o socket fechar. A resposta que só CHAMOU a function não tem fala.
+          if (this.passandoParaPessoa && output.some((item) => item.type === "message")) {
+            this.endCallRequested = true;
+          }
           const pediuEncerrar = output.some(
             (item) => item.type === "function_call" && item.name === ENCERRAR_CHAMADA_TOOL_NAME,
           );
@@ -901,6 +936,25 @@ export class AudioSocketCallBridge {
     }
 
     this.responderFunctionCall(callId, output);
+  }
+
+  private async handleChamarPessoa(callId: string) {
+    let temAlguem = false;
+    try {
+      temAlguem = (await this.ctx.chamarPessoa?.()) ?? false;
+    } catch (err) {
+      console.error(
+        `[realtime] call=${this.ctx.callId} passagem para a equipe falhou:`,
+        err instanceof Error ? err.message : err,
+      );
+    }
+    if (temAlguem) this.passandoParaPessoa = true;
+    this.responderFunctionCall(
+      callId,
+      temAlguem
+        ? "Há uma pessoa disponível. Diga só uma frase curta avisando que vai passar a ligação, e mais nada."
+        : "Ninguém da equipe pode atender agora. Diga isso, pergunte o recado e o melhor horário para retorno, e siga a conversa.",
+    );
   }
 
   /**

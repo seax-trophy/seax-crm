@@ -72,6 +72,18 @@ import { publicarLigacaoPerdida } from "@/lib/voip/evento-de-ligacao-perdida";
 import { destinoProprio } from "./destino-da-voz";
 import { segurarLinha } from "./linha-viva";
 import { linhaDaLigacao } from "./uso-da-sessao";
+import { criarSincronizador, INTERVALO_MS as INTERVALO_DOS_RAMAIS_MS } from "@/lib/voip/ramais/sincronizar";
+import { env } from "@/lib/env";
+import {
+  alguemAtendeu,
+  encerrarAtendidaPorPessoa,
+  entradaNoRamal,
+  saidaDoRamal,
+  depoisDaIa,
+  pedirPessoa,
+  tocarNaEquipe,
+} from "./ramais";
+import { moduloLigado } from "@/lib/instalacao/modulos";
 
 const supabaseAdmin = createAdminClient();
 
@@ -87,6 +99,10 @@ const AUDIOSOCKET_PORT = parseInt(process.env.AUDIOSOCKET_PORT ?? "9092", 10);
 export async function handleStasisStart(event: AriEvent) {
   const channel = event.channel;
   if (!channel) return;
+
+  if (event.args?.[0] === "ramal-entrada") return entradaNoRamal(supabaseAdmin, channel);
+  if (event.args?.[0] === "ramal-saida") return saidaDoRamal(supabaseAdmin, channel);
+  if (event.args?.[0] === "depois-da-ia") return depoisDaIa(supabaseAdmin, channel);
 
   // chamada de entrada: resolve o tenant pelo número discado (phone_numbers)
   const dialedNumber = channel.dialplan?.exten ?? "unknown";
@@ -191,6 +207,12 @@ export async function handleStasisStart(event: AriEvent) {
   // reencontra esta linha quando o AudioSocket nunca conecta (canal-de-entrada.ts).
   const audioSocketUuid = uuidDoAudioSocketDeEntrada(channel.id);
 
+  // "Time humano" e "IA, depois time humano" tocam nos ramais. Com o recurso desligado
+  // não há em quem tocar, e a IA atende sozinha, como sempre foi.
+  const comEquipe =
+    routing.routing_mode !== "ai" &&
+    (await moduloLigado(supabaseAdmin, "ramais", routing.organization_id));
+
   const { data: callRow, error } = await supabaseAdmin
     .from("voice_calls")
     .insert({
@@ -205,6 +227,14 @@ export async function handleStasisStart(event: AriEvent) {
       ai_agent_id: routing.default_ai_agent_id,
       asterisk_channel_id: audioSocketUuid,
       started_at: new Date().toISOString(),
+      ...(comEquipe
+        ? {
+            metadata: {
+              no_ramal: true,
+              ...(routing.routing_mode === "ai_then_human" ? { passa_para_equipe: true } : {}),
+            },
+          }
+        : {}),
     })
     .select()
     .single();
@@ -237,10 +267,17 @@ export async function handleStasisStart(event: AriEvent) {
     }
   }
 
+  // "Time humano": toca em quem a Distribuição de atendimento indicar.
+  if (comEquipe && routing.routing_mode === "human") {
+    await tocarNaEquipe(supabaseAdmin, channel.id, routing.organization_id, callerContactId);
+    return;
+  }
+
   // audioSocketUuid é o asterisk_channel_id gravado acima — vai como UUID do
   // AudioSocket (mesmo padrão da saída), pra handleAudioSocketConnection
   // achar a linha certa assim que a conexão TCP chegar.
   await setChannelVariable(channel.id, "AUDIOSOCKET_UUID", audioSocketUuid);
+  if (comEquipe) await setChannelVariable(channel.id, "DEPOIS_DA_IA", "equipe");
   await continueDialplan(channel.id, "from-trunk-audiosocket", "s", 1);
 }
 
@@ -290,6 +327,8 @@ interface ActiveAudioSocketCall {
   contactId: string | null;
   answeredAt: string;
   transcript: { speaker: string; text: string; ts: string }[];
+  /** A ligação continua com a equipe: a ponte fechar não é o fim dela. */
+  passouParaEquipe?: boolean;
 }
 const activeAudioSocketCalls = new Map<string, ActiveAudioSocketCall>(); // key = uuid (== voice_calls.asterisk_channel_id)
 
@@ -316,13 +355,17 @@ async function finalizeAudioSocketCall(uuid: string) {
 
   await supabaseAdmin
     .from("voice_calls")
-    .update({
-      status: "ended",
-      end_reason: "user_ended",
-      ended_at: endedAt.toISOString(),
-      duration_ms: durationMs,
-      transcript: call.transcript,
-    })
+    .update(
+      call.passouParaEquipe
+        ? { transcript: call.transcript }
+        : {
+            status: "ended",
+            end_reason: "user_ended",
+            ended_at: endedAt.toISOString(),
+            duration_ms: durationMs,
+            transcript: call.transcript,
+          },
+    )
     .eq("id", call.callRowId);
 
   // ─── O uso da sessão vai para `llm_calls` ───────────────────────────────
@@ -442,6 +485,9 @@ async function atenderAudioSocket(socket: net.Socket, uuid: string, leftover: Bu
     return;
   }
 
+  const passaParaEquipe =
+    (callRow.metadata as { passa_para_equipe?: unknown } | null)?.passa_para_equipe === true;
+
   const bridge = new AudioSocketCallBridge(socket, {
     callId: callRow.id,
     organizationId: callRow.organization_id,
@@ -470,6 +516,20 @@ async function atenderAudioSocket(socket: net.Socket, uuid: string, leftover: Bu
       });
       return { trechos: resultado.trechos };
     },
+    ...(passaParaEquipe
+      ? {
+          chamarPessoa: async () => {
+            const passou = await pedirPessoa(supabaseAdmin, {
+              callRowId: callRow.id,
+              organizationId: callRow.organization_id,
+              metadata: callRow.metadata,
+            });
+            const ativa = activeAudioSocketCalls.get(uuid);
+            if (passou && ativa) ativa.passouParaEquipe = true;
+            return passou;
+          },
+        }
+      : {}),
     // A AGENDA desta ligação (#4221). O bridge não conhece Supabase nem
     // tabela: ele recebe as cinco operações prontas, ligadas ao handler de
     // verdade da tool de texto (lib/mcp/tools/agendamento.ts) por
@@ -792,7 +852,7 @@ export async function handleChannelDestroyed(event: AriEvent) {
     console.error(`[voice-agent] falha ao marcar timeout pro canal ${channelId}:`, error.message);
     return;
   }
-  if (!data) return;
+  if (!data) return encerrarAtendidaPorPessoa(supabaseAdmin, channelId);
 
   console.info(
     `[voice-agent] chamada ${data.id} marcada sem resposta (${event.cause_txt ?? "motivo desconhecido"})`,
@@ -819,14 +879,21 @@ export async function handleChannelDestroyed(event: AriEvent) {
 function main() {
   assertEnv();
   console.info("[voice-agent] worker iniciado, conectando ao ARI...");
+  const ramais = criarSincronizador(supabaseAdmin, env.INTERNAL_SECRET);
+  setInterval(() => void ramais.sincronizar(), INTERVALO_DOS_RAMAIS_MS);
+  const aoConectar = () => {
+    ramais.esquecer();
+    void ramais.sincronizar();
+  };
   connectAriEvents(async (event) => {
     try {
+      if (event.type === "Dial") await alguemAtendeu(supabaseAdmin, event);
       if (event.type === "StasisStart") await handleStasisStart(event);
       if (event.type === "ChannelDestroyed") await handleChannelDestroyed(event);
     } catch (err) {
       console.error("[voice-agent] erro processando evento ARI:", err);
     }
-  });
+  }, undefined, aoConectar);
   startAudioSocketServer();
 }
 

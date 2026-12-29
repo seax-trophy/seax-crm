@@ -29,6 +29,15 @@
 		@waha_global path /api/v1/webhooks/waha
 		respond @waha_global 403
 
+		# Telefone do ramal no navegador (perfil `telefonia`). SÓ este caminho exato, e
+		# só para o WebSocket SIP: a ARI mora na mesma porta 8088 e é controle total das
+		# ligações, então nada mais dela pode sair daqui.
+		@ramal_ws path /ramal/ws
+		handle @ramal_ws {
+			rewrite * /ws
+			reverse_proxy asterisk:8088
+		}
+
 		# Todo o resto do app.
 		reverse_proxy app:3000
 	}
