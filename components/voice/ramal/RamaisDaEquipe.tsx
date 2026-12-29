@@ -32,7 +32,7 @@ export function RamaisDaEquipe({ podeEditar }: { podeEditar: boolean }) {
       <CardHeader>
         <CardTitle>{t("Ramais da equipe")}</CardTitle>
         <p className="text-sm text-muted-foreground">
-          {t("Cada pessoa atende e liga com o próprio ramal deste PABX. Ela também pode preencher o dela no perfil.")}
+          {t("Cada pessoa atende e liga com o próprio ramal deste PABX, e em cada um dá para deixar a IA atender. Ao salvar, o ramal conecta sozinho. Ela também pode preencher o dela no perfil.")}
         </p>
       </CardHeader>
       <CardContent>

@@ -17,7 +17,7 @@ export function BotaoDoTelefone() {
   if (!telefone) return null;
   const pronto = telefone.estado === "pronto";
   const situacao = pronto
-    ? t("Pronto para ligar e receber")
+    ? t("Telefone conectado")
     : telefone.estado === "conectando"
       ? t("Conectando…")
       : t("Sem conexão com a telefonia");

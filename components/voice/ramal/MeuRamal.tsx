@@ -21,7 +21,7 @@ export function MeuRamal({ pabxCadastrado }: { pabxCadastrado: boolean }) {
       <CardHeader>
         <CardTitle>{t("Meu ramal")}</CardTitle>
         <p className="text-sm text-muted-foreground">
-          {t("Atenda e ligue pelo CRM com o seu ramal do PABX. Só toca com o CRM aberto.")}
+          {t("Atenda e ligue pelo CRM com o seu ramal do PABX. Ele só toca para você com o CRM aberto; em “Quem atende este ramal” dá para deixar a IA atender.")}
         </p>
         {ramal ? <SituacaoDoRamal ramal={ramal} /> : null}
       </CardHeader>

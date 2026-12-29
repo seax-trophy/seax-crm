@@ -56,7 +56,7 @@ Para outro endereço, `VOIP_RAMAL_WS_URL=wss://...` no app.
 |---|---|
 | Só a pessoa | Toca no CRM dela. Com o CRM fechado o ramal sai do PABX, que segue a regra dele |
 | A pessoa primeiro, depois a IA | Toca 15 s; sem resposta, recusa ou CRM fechado, a IA assume |
-| A IA primeiro, depois a pessoa | Triagem: a IA pergunta quem é e o que precisa, e passa a ligação. Sem a pessoa no CRM, anota o recado |
+| A IA primeiro, depois a pessoa | Triagem: a IA pergunta quem é e o que precisa, e passa a ligação. Sem a pessoa no CRM, pega o recado (fica na transcrição). Se ela não atende em 20 s, a ligação termina |
 | Só a IA | A IA atende do começo ao fim e não passa a ligação |
 
 Com a IA em qualquer posição, o ramal fica registrado no PABX o tempo todo. Em "Só a pessoa", ele entra

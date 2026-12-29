@@ -30,7 +30,7 @@ const SITUACAO: Record<RamalNaTela["situacao"], string> = {
   conectado: "Conectado ao PABX",
   recusado: "O PABX recusou o usuário ou a senha. Corrija e salve de novo.",
   sem_resposta: "O PABX não respondeu. Nova tentativa a cada minuto.",
-  fora_do_crm: "Fora do PABX. Conecta quando a pessoa abrir o CRM.",
+  fora_do_crm: "Fora do PABX. Conecta sozinho com o CRM aberto.",
 };
 
 export function SituacaoDoRamal({ ramal }: { ramal: RamalNaTela }) {
@@ -58,7 +58,7 @@ const ROTULO: Record<QuemAtende, { nome: string; explica: string }> = {
   },
   ia_depois_pessoa: {
     nome: "A IA primeiro, depois a pessoa",
-    explica: "A IA atende, descobre quem é e o que precisa, e passa a ligação para a pessoa. Com o CRM dela fechado, anota o recado.",
+    explica: "A IA atende, descobre quem é e o que precisa, e passa a ligação para a pessoa. Com o CRM dela fechado, a IA pega o recado, que fica na transcrição. Se ela não atender em 20 segundos, a ligação termina.",
   },
   ia: {
     nome: "Só a IA",
@@ -153,9 +153,14 @@ export function FormularioDoRamal({
           <p className="text-xs text-muted-foreground">{t("Usuário novo pede a senha de novo.")}</p>
         ) : null}
       </div>
-      <div className="flex items-center gap-2">
-        <Switch id="ramal-ativo" checked={ativo} onCheckedChange={setAtivo} />
-        <Label htmlFor="ramal-ativo">{t("Ativo")}</Label>
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center gap-2">
+          <Switch id="ramal-ativo" checked={ativo} onCheckedChange={setAtivo} />
+          <Label htmlFor="ramal-ativo">{t("Ativo")}</Label>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {t("Desligado, o ramal sai do PABX: nem a pessoa nem a IA atendem por ele, e não dá para ligar.")}
+        </p>
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="ramal-quem-atende">{t("Quem atende este ramal")}</Label>
