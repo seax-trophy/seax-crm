@@ -34,8 +34,9 @@ mora a ARI, que controla todas as ligações. No Traefik:
 
 ```
 traefik.http.routers.ramal.rule=Host(`crm.example.com`) && Path(`/ramal/ws`)
-traefik.http.routers.ramal.middlewares=ramal-ws
+traefik.http.routers.ramal.middlewares=ramal-ws,ramal-sem-cookie
 traefik.http.middlewares.ramal-ws.replacepath.path=/ws
+traefik.http.middlewares.ramal-sem-cookie.headers.customrequestheaders.Cookie=
 traefik.http.services.ramal.loadbalancer.server.port=8088
 ```
 
@@ -76,6 +77,7 @@ no PABX (desvio, caixa postal) precisa de um tempo maior que 15 s lá, senão el
 | "O PABX recusou o usuário ou a senha" | O CRM tentou uma vez e parou. Corrija e salve |
 | "O PABX não respondeu" | Endereço, porta, firewall, ou o PABX bloqueou o IP do servidor |
 | Telefone "Sem conexão com a telefonia" | O proxy não leva `/ramal/ws` ao Asterisk |
+| "Sem conexão com a telefonia" só para algumas pessoas | O proxy repassa os cookies: o Asterisk recusa cabeçalho acima de ~4096 caracteres com 400. Retire o `Cookie` nesse caminho |
 | Telefone verde, mas a ligação não toca | Contêiner do Asterisk sem `hostname: asterisk` (nome começando com número) |
 | "Fora do PABX" | Normal em "Só a pessoa" com o CRM dela fechado |
 | Conecta e ninguém ouve | Portas UDP fechadas, ou falta `local.d/rtp-ramais.conf` |

@@ -35,7 +35,13 @@
 		@ramal_ws path /ramal/ws
 		handle @ramal_ws {
 			rewrite * /ws
-			reverse_proxy asterisk:8088
+			# Sem os cookies: o Asterisk recusa cabeçalho com mais de ~4096 caracteres
+			# (400 "Header line too long"), e a sessão do CRM somada aos cookies da
+			# Cloudflare e de analytics passa disso. O telefone daquela pessoa nunca
+			# conectava. Ele não usa cookie: quem autentica é a senha SIP do ramal.
+			reverse_proxy asterisk:8088 {
+				header_up -Cookie
+			}
 		}
 
 		# Todo o resto do app.
