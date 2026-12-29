@@ -12,4 +12,7 @@ Instalação e uso: `docs/runbooks/ramal-por-pessoa.md`.
 | `4-em-ligacao.png` | Ligação em curso |
 | `5-discador.png` | Discador |
 | `6-quem-atende.png` | O administrador escolhe quem atende o ramal e com qual agente |
-| `7-meu-ramal-ia.png` | A própria pessoa com "A IA atende direto" |
+| `7-meu-ramal-ia.png` | A própria pessoa com "Só a IA" |
+| `8-remover.png` | Confirmação antes de remover o ramal |
+| `9-trunk.png` | O que o "Ativo" do Trunk SIP controla |
+| `10-aviso.png` | Aviso sobre números em "Time humano" antes de ligar o recurso |
