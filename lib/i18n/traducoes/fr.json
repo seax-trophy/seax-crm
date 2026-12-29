@@ -4508,6 +4508,7 @@
   "Digite para buscar etiquetas…": "Saisissez pour rechercher des étiquettes…",
   "Digite para buscar…": "Saisissez pour rechercher…",
   "Digite sua mensagem": "Saisissez votre message",
+  "digitando…": "en train d'écrire…",
   "Digite um nome ou telefone para achar a outra ficha.": "Saisissez un nom ou un téléphone pour trouver l'autre fiche.",
   "Digite um telefone com DDD ou um e-mail.": "Saisissez un téléphone avec indicatif ou une adresse e-mail.",
   "Digite um valor entre 0 e 1.": "Saisissez une valeur entre 0 et 1.",
@@ -18021,5 +18022,18 @@
   "Classes da janela: {classes}. Aceita só estas propriedades: {propriedades}. Tamanho de letra, espaçamento, posição, sombra, contorno, URL, @regras e !important ficam de fora. Se trocar uma cor aqui, confira a leitura pelo link direto. Em branco, remove.": "Classes de la fenêtre : {classes}. Seules ces propriétés sont acceptées : {propriedades}. Taille de police, espacement, positionnement, ombres, contours, URL, @règles et !important ne le sont pas. Si vous changez une couleur ici, vérifiez la lisibilité avec le lien direct. Vide, le CSS est retiré.",
   "Salvar fundo e CSS": "Enregistrer le fond et le CSS",
   "Olá! Como posso ajudar?": "Bonjour ! Comment puis-je aider ?",
-  "Quero saber o preço": "Je voudrais connaître le prix"
+  "Quero saber o preço": "Je voudrais connaître le prix",
+  "Se não der pelo WhatsApp, avisar por e-mail": "Si WhatsApp n'est pas possible, prévenir par e-mail",
+  "Vale para o contato com e-mail na ficha, quando a empresa não tem número que possa enviar, o contato não tem telefone ou a reserva veio pelo chat do site, que ele já pode ter fechado. Se o chat for o canal escolhido acima, o lembrete sai por ele. O e-mail leva o mesmo texto do lembrete, com a sua marca.": "Vaut pour les contacts ayant un e-mail dans leur fiche, quand l'entreprise n'a pas de numéro pouvant envoyer, que le contact n'a pas de téléphone ou que la réservation vient du chat du site, qu'il a peut-être déjà fermé. Si le chat est le canal choisi ci-dessus, le rappel passe par lui. L'e-mail reprend le texte du rappel, avec votre marque.",
+  "Para usar, configure antes o envio de e-mail desta empresa ou da instalação.": "Pour l'utiliser, configurez d'abord l'envoi d'e-mails de cette entreprise ou de l'installation.",
+  "O lembrete por e-mail não foi enviado": "Le rappel par e-mail n'a pas été envoyé",
+  "O serviço de e-mail recusou o envio, e este lembrete não será tentado de novo. Avise o cliente por outro meio e confira o e-mail da ficha e a configuração de envio.": "Le service d'e-mail a refusé l'envoi et ce rappel ne sera pas retenté. Prévenez le client autrement et vérifiez l'e-mail de la fiche et la configuration d'envoi.",
+  "Lembrete:": "Rappel :",
+  "Lembrete do seu compromisso": "Rappel de votre rendez-vous",
+  "Entrar na reunião": "Rejoindre la réunion",
+  "Você recebe este e-mail porque tem um compromisso marcado conosco.": "Vous recevez cet e-mail parce que vous avez un rendez-vous avec nous.",
+  "Link enviado para {email}.": "Lien envoyé à {email}.",
+  "Enviar link por e-mail": "Envoyer le lien par e-mail",
+  "Seu link de pagamento": "Votre lien de paiement",
+  "O pagamento da assinatura da sua empresa está em aberto. Use o botão abaixo para pagar com segurança.": "Le paiement de l'abonnement de votre entreprise est en attente. Utilisez le bouton ci-dessous pour payer en toute sécurité."
 }
