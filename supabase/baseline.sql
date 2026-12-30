@@ -4668,12 +4668,12 @@ GRANT ALL ON TABLE "public"."idempotency_keys" TO "anon";
 GRANT ALL ON TABLE "public"."idempotency_keys" TO "authenticated";
 GRANT ALL ON TABLE "public"."idempotency_keys" TO "service_role";
 
--- TRUNCATE ignora RLS; nenhum consumidor de idempotência precisa dele. A
--- revogação acompanha os grants acima de propósito: o `update.sh` reaplica o
--- arquivo inteiro, e deixá-la no fim do apêndice devolvia o privilégio ao `anon`
+-- O recibo da API é do servidor (migration 9833): só `service_role` tem privilégio
+-- aqui. A revogação acompanha os grants acima de propósito: o `update.sh` reaplica
+-- o arquivo inteiro, e deixá-la no fim do apêndice devolvia o privilégio ao `anon`
 -- a cada atualização até essa linha — e o mantinha, se a passada morresse no
 -- meio (issue #2251).
-revoke truncate on public.idempotency_keys from public, anon, authenticated;
+revoke all on table public.idempotency_keys from public, anon, authenticated;
 
 
 
@@ -110767,7 +110767,7 @@ comment on column public.calendar_event_types.reminder_email_enabled is
 
 notify pgrst, 'reload schema';
 
--- ---- voip_ramais: o ramal do PABX de cada pessoa (migration 9835) ----
+-- ---- voip_ramais: o ramal do PABX de cada pessoa (migration 9843) ----
 create table if not exists public.voip_ramais (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations(id) on delete cascade,

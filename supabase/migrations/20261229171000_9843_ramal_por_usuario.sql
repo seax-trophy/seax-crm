@@ -1,6 +1,6 @@
 -- manifest: tabela `voip_ramais`: o ramal do PABX de cada pessoa da empresa, com a senha cifrada e ilegível para o navegador, para atender e ligar pelo CRM.
 --
--- 9835 — ramal por usuário. O endereço do PABX continua em `voip_trunk_settings` (um por
+-- 9843 — ramal por usuário. O endereço do PABX continua em `voip_trunk_settings` (um por
 -- empresa); aqui mora só o que é de cada pessoa.
 -- Prova: tests/invariants/voip-ramais-isolamento.test.ts.
 

@@ -17,7 +17,7 @@
   "nodes": [
     { "id": "cadastro", "lane": "pessoa", "col": 1, "type": "frontend", "label": "Perfil › Meu ramal e Configurações › Trunk SIP › Ramais da equipe" },
     { "id": "rotas", "lane": "servidor", "col": 2, "type": "route", "label": "/api/v1/voip/ramal (a própria pessoa) e /api/v1/voip/ramais/[user_id] (admin) — cifra a senha, audita voip_ramal.*" },
-    { "id": "tabela", "lane": "banco", "col": 3, "type": "database", "label": "voip_ramais: um por pessoa e empresa, RLS, FK do par (user_id, organization_id); senha sem grant de leitura (migration 9835)" },
+    { "id": "tabela", "lane": "banco", "col": 3, "type": "database", "label": "voip_ramais: um por pessoa e empresa, RLS, FK do par (user_id, organization_id); senha sem grant de leitura (migration 9843)" },
     { "id": "sincronizar", "lane": "servidor", "col": 2, "type": "worker", "label": "voice-agent › lib/voip/ramais/sincronizar.ts — a cada 10 s cria, troca e apaga; \"só a pessoa\" sai do PABX com o CRM fechado; senha recusada não é repetida" },
     { "id": "asterisk", "lane": "telefonia", "col": 4, "type": "service", "label": "Asterisk do CRM: ramal-<id> (lado PABX) e web-<id> (lado navegador), só na memória" },
     { "id": "pabx", "lane": "telefonia", "col": 4, "type": "external", "label": "PABX da empresa" },
