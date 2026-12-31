@@ -99,8 +99,8 @@ export function UsersClient() {
           onTrocar={(v) => handleTenant(v ?? "all")}
         />
         <FiltroDeLista
-          rotulo={t("Filtrar por role")}
-          todos={t("Todos os roles")}
+          rotulo={t("Filtrar por papel")}
+          todos={t("Todos os papéis")}
           valor={filters.role}
           opcoes={[
             { valor: "admin", rotulo: t("Admin") },

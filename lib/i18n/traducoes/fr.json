@@ -18354,5 +18354,7 @@
   "Videochamada ligada.": "Visio activée.",
   "Videochamada desligada.": "Visio désactivée.",
   "O servidor não abriu uma sala agora. Desligue até ele voltar, ou troque o endereço.": "Le serveur n'a pas ouvert de salle. Désactivez jusqu'à son retour, ou changez l'adresse.",
-  "O meet.jit.si é público e pede conta de quem abre a sala. Um servidor próprio não depende disso.": "meet.jit.si est public et demande un compte à qui ouvre la salle. Un serveur propre n'en dépend pas."
+  "O meet.jit.si é público e pede conta de quem abre a sala. Um servidor próprio não depende disso.": "meet.jit.si est public et demande un compte à qui ouvre la salle. Un serveur propre n'en dépend pas.",
+  "Filtrar por papel": "Filtrer par rôle",
+  "Todos os papéis": "Tous les rôles"
 }

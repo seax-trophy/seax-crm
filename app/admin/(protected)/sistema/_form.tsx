@@ -189,6 +189,11 @@ export function FormularioDeComportamento({
                 )}
               </p>
             )}
+            {assinatura.assinadas === true && !valores.exigir_assinatura_no_webhook && (
+              <p className="font-medium text-text" role="status">
+                {t("Pode ligar: o WhatsApp já assina.")}
+              </p>
+            )}
           </div>
         )}
       </LinhaDeAjuste>

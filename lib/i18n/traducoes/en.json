@@ -17015,5 +17015,7 @@
   "Videochamada ligada.": "Video calls turned on.",
   "Videochamada desligada.": "Video calls turned off.",
   "O servidor não abriu uma sala agora. Desligue até ele voltar, ou troque o endereço.": "The server couldn't open a room just now. Turn it off until it's back, or change the address.",
-  "O meet.jit.si é público e pede conta de quem abre a sala. Um servidor próprio não depende disso.": "meet.jit.si is public and asks whoever opens the room for an account. Your own server doesn't depend on that."
+  "O meet.jit.si é público e pede conta de quem abre a sala. Um servidor próprio não depende disso.": "meet.jit.si is public and asks whoever opens the room for an account. Your own server doesn't depend on that.",
+  "Filtrar por papel": "Filter by role",
+  "Todos os papéis": "All roles"
 }

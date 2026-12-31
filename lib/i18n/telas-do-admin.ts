@@ -791,4 +791,12 @@ export const TEXTOS_TELAS_DO_ADMIN = {
       es: "meet.jit.si es público y pide cuenta a quien abre la sala. Un servidor propio no depende de eso.",
       en: "meet.jit.si is public and asks whoever opens the room for an account. Your own server doesn't depend on that.",
     },
+  "Filtrar por papel": {
+    es: "Filtrar por rol",
+    en: "Filter by role",
+  },
+  "Todos os papéis": {
+    es: "Todos los roles",
+    en: "All roles",
+  },
 };

@@ -18329,5 +18329,7 @@
   "Videochamada ligada.": "Відеодзвінки ввімкнено.",
   "Videochamada desligada.": "Відеодзвінки вимкнено.",
   "O servidor não abriu uma sala agora. Desligue até ele voltar, ou troque o endereço.": "Сервер зараз не відкрив кімнату. Вимкніть, доки він не відновиться, або змініть адресу.",
-  "O meet.jit.si é público e pede conta de quem abre a sala. Um servidor próprio não depende disso.": "meet.jit.si — публічний і вимагає акаунт від того, хто відкриває кімнату. Власний сервер від цього не залежить."
+  "O meet.jit.si é público e pede conta de quem abre a sala. Um servidor próprio não depende disso.": "meet.jit.si — публічний і вимагає акаунт від того, хто відкриває кімнату. Власний сервер від цього не залежить.",
+  "Filtrar por papel": "Фільтр за роллю",
+  "Todos os papéis": "Усі ролі"
 }
