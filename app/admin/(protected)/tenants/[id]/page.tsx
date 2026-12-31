@@ -171,7 +171,7 @@ async function lerCobrancaDoTenant(orgId: string) {
   if (!z.string().uuid().safeParse(orgId).success) return null;
   const admin = createAdminClient();
   if (!(await moduloLigado(admin, "cobranca"))) return null;
-  const [planos, assinatura, org, daInstalacao, podeEnviarPorEmail, incluidos] = await Promise.all([
+  const [planos, assinatura, org, daInstalacao, incluidos, podeEnviarPorEmail] = await Promise.all([
     admin.from("cobranca_planos").select("id, nome, arquivado_em").order("nome"),
     admin
       .from("cobranca_assinaturas")
@@ -186,11 +186,11 @@ async function lerCobrancaDoTenant(orgId: string) {
       .eq("id", orgId)
       .maybeSingle(),
     provedorDaInstalacao(),
+    modelosLiberados(),
     // Só decide se o botão aparece: leitura que falha esconde o botão, nunca a página.
     Promise.all([emailConfigurado(), emailDoAdminDaEmpresa(admin, orgId)])
       .then(([configurado, email]) => configurado && enderecoDeEmail(email) !== null)
       .catch(() => false),
-    modelosLiberados(),
   ]);
   if (planos.error || assinatura.error || org.error) {
     throw new Error(
