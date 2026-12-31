@@ -799,4 +799,28 @@ export const TEXTOS_TELAS_DO_ADMIN = {
     es: "Todos los roles",
     en: "All roles",
   },
+  "O segredo é guardado cifrado e nunca volta a aparecer nesta tela.": {
+    es: "El secreto se guarda cifrado y no vuelve a aparecer en esta pantalla.",
+    en: "The secret is stored encrypted and never appears on this screen again.",
+  },
+  "Autoriza o sistema a enviar e-mail por este serviço.": {
+    es: "Autoriza al sistema a enviar correos por este servicio.",
+    en: "Authorizes the system to send email through this service.",
+  },
+  "Protege as rotinas que rodam sozinhas, como cobrança de follow-up e limpeza.": {
+    es: "Protege las rutinas que se ejecutan solas, como el seguimiento y la limpieza.",
+    en: "Protects the routines that run on their own, such as follow-ups and cleanup.",
+  },
+  "Cifra as senhas guardadas, inclusive as que você digita nesta tela.": {
+    es: "Cifra las contraseñas guardadas, incluso las que escribes en esta pantalla.",
+    en: "Encrypts stored passwords, including the ones you type on this screen.",
+  },
+  "O endereço que o sistema usa para ler e gravar.": {
+    es: "La dirección que el sistema usa para leer y guardar.",
+    en: "The address the system uses to read and write.",
+  },
+  "O botão só aparece com a chave secreta do aplicativo, acima, cadastrada.": {
+    es: "El botón solo aparece con la clave secreta de la aplicación, arriba, registrada.",
+    en: "The button only appears once the app secret above is saved.",
+  },
 };

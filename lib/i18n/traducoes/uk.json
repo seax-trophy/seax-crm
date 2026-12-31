@@ -18331,5 +18331,11 @@
   "O servidor não abriu uma sala agora. Desligue até ele voltar, ou troque o endereço.": "Сервер зараз не відкрив кімнату. Вимкніть, доки він не відновиться, або змініть адресу.",
   "O meet.jit.si é público e pede conta de quem abre a sala. Um servidor próprio não depende disso.": "meet.jit.si — публічний і вимагає акаунт від того, хто відкриває кімнату. Власний сервер від цього не залежить.",
   "Filtrar por papel": "Фільтр за роллю",
-  "Todos os papéis": "Усі ролі"
+  "Todos os papéis": "Усі ролі",
+  "O segredo é guardado cifrado e nunca volta a aparecer nesta tela.": "Секрет зберігається зашифрованим і більше не з’являється на цьому екрані.",
+  "Autoriza o sistema a enviar e-mail por este serviço.": "Дозволяє системі надсилати пошту через цей сервіс.",
+  "Protege as rotinas que rodam sozinhas, como cobrança de follow-up e limpeza.": "Захищає автоматичні завдання, як-от нагадування та очищення.",
+  "Cifra as senhas guardadas, inclusive as que você digita nesta tela.": "Шифрує збережені паролі, зокрема введені на цьому екрані.",
+  "O endereço que o sistema usa para ler e gravar.": "Адреса, за якою система читає та записує дані.",
+  "O botão só aparece com a chave secreta do aplicativo, acima, cadastrada.": "Кнопка з’являється лише після збереження секретного ключа застосунку вище."
 }

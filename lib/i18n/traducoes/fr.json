@@ -18356,5 +18356,11 @@
   "O servidor não abriu uma sala agora. Desligue até ele voltar, ou troque o endereço.": "Le serveur n'a pas ouvert de salle. Désactivez jusqu'à son retour, ou changez l'adresse.",
   "O meet.jit.si é público e pede conta de quem abre a sala. Um servidor próprio não depende disso.": "meet.jit.si est public et demande un compte à qui ouvre la salle. Un serveur propre n'en dépend pas.",
   "Filtrar por papel": "Filtrer par rôle",
-  "Todos os papéis": "Tous les rôles"
+  "Todos os papéis": "Tous les rôles",
+  "O segredo é guardado cifrado e nunca volta a aparecer nesta tela.": "Le secret est stocké chiffré et n'apparaît plus jamais sur cet écran.",
+  "Autoriza o sistema a enviar e-mail por este serviço.": "Autorise le système à envoyer des e-mails par ce service.",
+  "Protege as rotinas que rodam sozinhas, como cobrança de follow-up e limpeza.": "Protège les tâches qui tournent seules, comme les relances et le nettoyage.",
+  "Cifra as senhas guardadas, inclusive as que você digita nesta tela.": "Chiffre les mots de passe enregistrés, y compris ceux saisis sur cet écran.",
+  "O endereço que o sistema usa para ler e gravar.": "L'adresse que le système utilise pour lire et écrire.",
+  "O botão só aparece com a chave secreta do aplicativo, acima, cadastrada.": "Le bouton n'apparaît que si la clé secrète de l'application, ci-dessus, est enregistrée."
 }

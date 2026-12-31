@@ -17017,5 +17017,11 @@
   "O servidor não abriu uma sala agora. Desligue até ele voltar, ou troque o endereço.": "The server couldn't open a room just now. Turn it off until it's back, or change the address.",
   "O meet.jit.si é público e pede conta de quem abre a sala. Um servidor próprio não depende disso.": "meet.jit.si is public and asks whoever opens the room for an account. Your own server doesn't depend on that.",
   "Filtrar por papel": "Filter by role",
-  "Todos os papéis": "All roles"
+  "Todos os papéis": "All roles",
+  "O segredo é guardado cifrado e nunca volta a aparecer nesta tela.": "The secret is stored encrypted and never appears on this screen again.",
+  "Autoriza o sistema a enviar e-mail por este serviço.": "Authorizes the system to send email through this service.",
+  "Protege as rotinas que rodam sozinhas, como cobrança de follow-up e limpeza.": "Protects the routines that run on their own, such as follow-ups and cleanup.",
+  "Cifra as senhas guardadas, inclusive as que você digita nesta tela.": "Encrypts stored passwords, including the ones you type on this screen.",
+  "O endereço que o sistema usa para ler e gravar.": "The address the system uses to read and write.",
+  "O botão só aparece com a chave secreta do aplicativo, acima, cadastrada.": "The button only appears once the app secret above is saved."
 }

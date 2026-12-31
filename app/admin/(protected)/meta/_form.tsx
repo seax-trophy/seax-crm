@@ -327,9 +327,7 @@ export function FormularioDaMeta({
         <div className="space-y-4 px-5 py-4">
           {!temSegredoSalvo ? (
             <Aviso tom="atencao">
-              {t(
-                "Cadastre também a chave secreta do aplicativo acima — sem ela o botão não aparece.",
-              )}
+              {t("O botão só aparece com a chave secreta do aplicativo, acima, cadastrada.")}
             </Aviso>
           ) : null}
           <FieldRow>

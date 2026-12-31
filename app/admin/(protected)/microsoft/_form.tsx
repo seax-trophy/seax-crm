@@ -139,7 +139,7 @@ export function FormularioDaMicrosoft({
                 ? t(
                     "Já existe uma chave cadastrada. Deixe em branco para mantê-la, ou digite uma nova para substituir.",
                   )
-                : t("Ela é guardada cifrada e nunca volta a aparecer nesta tela.")
+                : t("O segredo é guardado cifrado e nunca volta a aparecer nesta tela.")
             }
           >
             <Input

@@ -142,9 +142,7 @@ export function FormularioDeComportamento({
         rotulo={t("Exigir assinatura nas entregas do canal")}
         htmlFor="assinatura-do-webhook"
         estado={
-          assinatura?.assinadas === true && !valores.exigir_assinatura_no_webhook ? (
-            <Badge variant="success">{t("Pode ligar: o WhatsApp já assina.")}</Badge>
-          ) : assinatura?.assinadas === false && valores.exigir_assinatura_no_webhook ? (
+          assinatura?.assinadas === false && valores.exigir_assinatura_no_webhook ? (
             <Badge variant="warning">{t("Mensagens sendo recusadas")}</Badge>
           ) : null
         }

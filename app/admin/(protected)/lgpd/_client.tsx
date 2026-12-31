@@ -127,9 +127,9 @@ export function LgpdAdminClient() {
           {t("Erro ao carregar solicitações.")}
         </Aviso>
       ) : (
-        <LgpdRequestsTable data={rows} />
+        <LgpdRequestsTable data={rows} filtrada={hasActiveFilters} />
       )}
-      {!isLoading && !isError && paginasCarregadas > 0 && (
+      {!isLoading && !isError && (temProxima || pagina > 1) && (
         <PaginacaoPorCursor
           pagina={pagina}
           temProxima={temProxima}

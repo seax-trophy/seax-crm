@@ -27,7 +27,6 @@ const DIVIDA_DE_COR = new Set([
   "app/admin/(protected)/cobranca/_planos.tsx",
   "app/admin/(protected)/lgpd/requests/[id]/_client.tsx",
   "components/admin/PlatformModeBanner.tsx",
-  "components/admin/platform-admins/PlatformAdminsTable.tsx",
   "components/admin/tenants/HealthCard.tsx",
   "components/admin/tenants/SuspendedBanner.tsx",
   "components/admin/tenants/TenantOverview.tsx",
