@@ -185,7 +185,8 @@ export async function estadoParaTela(
     last4: cru?.last4 ?? (valor !== null && ehSegredo ? valor.slice(-4) : null),
     ehSegredo,
     valorVisivel: ehSegredo ? null : valor,
-    temNoServidor: doAmbiente(chave) !== null,
+    // Variável ausente chega como `""` (default do schema): isso não é um valor.
+    temNoServidor: Boolean(doAmbiente(chave)?.trim()),
   };
 }
 
