@@ -188,7 +188,7 @@ test.describe("Painel de configuração da instalação", () => {
 
       // E o porquê está a um clique, em português.
       await page
-        .getByRole("button", { name: /necessária para o sistema ligar/i })
+        .locator("summary", { hasText: /necessária para o sistema ligar/i })
         .first()
         .click();
       await expect(page.getByText(/trancar a chave dentro do cofre/i)).toBeVisible();

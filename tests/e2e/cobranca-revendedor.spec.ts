@@ -87,7 +87,7 @@ test("[P0] primeira cobrança: conectar, assinar, atrasar, suspender e voltar so
       expect(gravada.error).toBeNull();
       return gravada.data?.valor;
     }).toBe("ligado");
-    await expect(page.getByText(/Empresas que já existem ficam isentas/)).toBeVisible();
+    await expect(page.getByText(/Empresas que já existem ficam isentas até/)).toBeVisible();
     await page.screenshot({ path: `${EVIDENCIA}/sistema-cobranca-ligada.png`, fullPage: true });
     await page.goto("/admin/dashboard");
     await page.getByRole("link", { name: "Cobrança" }).first().click();
