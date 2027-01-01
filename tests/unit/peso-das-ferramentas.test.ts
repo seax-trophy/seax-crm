@@ -87,7 +87,7 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
   "crm_count_conversations": { tokens: 117, motivo: "#4996 (item 2): ferramenta nova, só leitura, 1 filtro (status). Conta conversas por status sem paginar crm_list_conversations (que traz prévia de mensagem). Medido, não somado à mão" },
   "crm_list_leads": { tokens: 500, motivo: BASE },
   "crm_get_lead": { tokens: 202, motivo: BASE },
-  "crm_count_leads": { tokens: 356, motivo: "#4996: ganhou por_etapa (+31 tokens) e a descrição passou a dizer que por_etapa traz só o stage_id, em vez de 'nunca ids' (+8, pedido do mantenedor no #5192): com ele o agente conta todas as etapas de um funil numa chamada, em vez de uma chamada por etapa (ou de paginar crm_list_leads). Base: 317 da ferramenta nova (3 filtros — funil, etapa, status —, sem responsável, de propósito, para pesar menos)" },
+  "crm_count_leads": { tokens: 378, motivo: "#7567/#7388: a descrição avisa que by_status.lost exclui a troca de funil e que total, por_etapa e status=lost a incluem (+22). Antes, #4996: ganhou por_etapa (+31 tokens) e a descrição passou a dizer que por_etapa traz só o stage_id, em vez de 'nunca ids' (+8, pedido do mantenedor no #5192): com ele o agente conta todas as etapas de um funil numa chamada, em vez de uma chamada por etapa (ou de paginar crm_list_leads). Base: 317 da ferramenta nova (3 filtros — funil, etapa, status —, sem responsável, de propósito, para pesar menos)" },
   "crm_list_lead_attachments": {
     tokens: 265,
     motivo:
@@ -209,9 +209,9 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
   "crm_set_webhook_source_active": { tokens: 199, motivo: BASE },
   "crm_set_automation_rule_active": { tokens: 232, motivo: BASE },
   "crm_schedule_followup": { tokens: 539, motivo: BASE },
-  "crm_create_task": { tokens: 736, motivo: "capacidade nova (#4838): tarefa da equipe pelo MCP, no pacote escalar; o peso é quase todo o regex que o zod gera para cada uuid e data — o mesmo das irmãs" },
-  "crm_list_tasks": { tokens: 901, motivo: "capacidade nova (#4838): tarefa da equipe pelo MCP, no pacote escalar; o peso é quase todo o regex que o zod gera para cada uuid e data — o mesmo das irmãs" },
-  "crm_update_task": { tokens: 919, motivo: "capacidade nova (#4838): tarefa da equipe pelo MCP, no pacote escalar; o peso é quase todo o regex que o zod gera para cada uuid e data — o mesmo das irmãs" },
+  "crm_create_task": { tokens: 761, motivo: "`task_type` (tipo da tarefa) entrou no esquema em 2026-12-27; capacidade nova (#4838): tarefa da equipe pelo MCP, no pacote escalar; o peso é quase todo o regex que o zod gera para cada uuid e data — o mesmo das irmãs" },
+  "crm_list_tasks": { tokens: 926, motivo: "`task_type` (tipo da tarefa) entrou no esquema em 2026-12-27; capacidade nova (#4838): tarefa da equipe pelo MCP, no pacote escalar; o peso é quase todo o regex que o zod gera para cada uuid e data — o mesmo das irmãs" },
+  "crm_update_task": { tokens: 954, motivo: "`task_type` (tipo da tarefa) entrou no esquema em 2026-12-27; capacidade nova (#4838): tarefa da equipe pelo MCP, no pacote escalar; o peso é quase todo o regex que o zod gera para cada uuid e data — o mesmo das irmãs" },
   "crm_enroll_followup_flow": { tokens: 365, motivo: BASE },
   "crm_cancel_followup": { tokens: 254, motivo: BASE },
   "crm_close_demand": { tokens: 244, motivo: BASE },
@@ -399,7 +399,10 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
 // MEDIDO pelo próprio teste nesta árvore: 57393.
 // +15 em `crm_solicitar_pagamento` (quem diz que pagou não é confirmado nem cobrado de novo):
 // 57393 + 15 = 57408.
-const TETO_TOTAL = 57408;
+// +22 da descrição de `crm_count_leads` (by_status.lost exclui a troca de funil, #7567/#7388).
+// MEDIDO pelo próprio teste nesta árvore: 57430.
+// +85 do `task_type` nas três ferramentas de tarefa (criar, listar, atualizar): 57430 + 85 = 57515.
+const TETO_TOTAL = 57515;
 
 const VARIANTE = "schedule_followup (com negócio)";
 

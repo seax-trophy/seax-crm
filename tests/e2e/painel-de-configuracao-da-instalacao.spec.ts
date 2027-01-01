@@ -186,7 +186,8 @@ test.describe("Painel de configuração da instalação", () => {
         "chave de partida não pode ter campo editável",
       ).toHaveCount(0);
 
-      // E o porquê está a um clique, em português.
+      // E o porquê está a um clique, em português — num <details>, cujo <summary>
+      // não tem papel de botão na árvore de acessibilidade.
       await page
         .locator("summary", { hasText: /necessária para o sistema ligar/i })
         .first()
